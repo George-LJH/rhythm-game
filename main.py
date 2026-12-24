@@ -9,6 +9,8 @@ import random
 import time
 import array
 import math
+# pyrefly: ignore[missing-import]
+from pyscript import window
 
 async def main():
     SCREEN_WIDTH, SCREEN_HEIGHT = 1280, 720
@@ -52,6 +54,17 @@ async def main():
             env = math.exp(-20 * t)
             samples.append(int((tone * (1 - noise) + dirty) * env * 12000))
         return pygame.mixer.Sound(buffer=samples)
+    def getSetting(key):
+        try:
+            return window.localStorage.getItem(key)
+        except Exception:
+            return None
+    def setSetting(key, value):
+        try:
+            window.localStorage.setItem(key, str(value))
+        except Exception:
+            pass
+
     kickSound = createDrum(150, 40, duration=0.18, noise=0.05)
     snareSound = createDrum(220, 120, duration=0.11, noise=0.65)
     bassNotes = [
@@ -300,7 +313,7 @@ async def main():
     selectedSong = 0
     selectedSetting = 0
     autoplay = False
-    offsetMs = 0
+    offsetMs = int(getSetting("offsetMs") or 0)
 
     while True:
         # notes = [generateNote(i * 500 + 2000) for i in range(20)]
@@ -376,10 +389,12 @@ async def main():
                                         diffs.append(calTime - nearestBeat)
                                         if len(diffs) == 8:
                                             offsetMs = int(sum(diffs) / len(diffs))
+                                            setSetting("offsetMs", offsetMs)
                                             calibrating = False
                             if calTime > 4500:
                                 if diffs:
                                     offsetMs = int(sum(diffs) / len(diffs))
+                                    setSetting("offsetMs", offsetMs)
                                 calibrating = False
                             await asyncio.sleep(1 / 60)
                     else:
@@ -397,9 +412,11 @@ async def main():
                     elif (event.key == pygame.K_RIGHT  or event.key == pygame.K_LEFT) and selectedSetting == 2:
                         autoplay = not autoplay
                     elif event.key == pygame.K_LEFT and selectedSetting == 3:
-                        offsetMs = max(-500, offsetMs - 10)
+                        offsetMs = max(-500, ((offsetMs - 1) // 10) * 10)
+                        setSetting("offsetMs", offsetMs)
                     elif event.key == pygame.K_RIGHT and selectedSetting == 3:
-                        offsetMs = min(500, offsetMs + 10)
+                        offsetMs = min(500, ((offsetMs // 10) + 1) * 10)
+                        setSetting("offsetMs", offsetMs)
 
 
                     elif event.key == pygame.K_UP:
@@ -409,13 +426,17 @@ async def main():
                     
 
             songTitle = SONGS[selectedSong]["title"]
-            songText = hudFont.render(f"Selected Song: {songTitle}", True, (255, 255, 255))
+            slug = songTitle.replace(" ", "_")
+            bestScore = int(getSetting(f"bestScore_{slug}") or 0)
+            bestGrade = getSetting(f"bestGrade_{slug}") or "N/A"
+            bestLabel = f" [Best: {bestScore} ({bestGrade})]" if bestScore > 0 else ""
+            songText = hudFont.render(f"Selected Song: {songTitle}{bestLabel}", True, (255, 255, 255))
             scrollSpeedText = hudFont.render(f"Scroll Speed: {'0.25(Default)' if SCROLL_SPEED == 0.25 else f'{SCROLL_SPEED:.2f}'}", True, (255, 255, 255))
             autoplayText = hudFont.render(f"Autoplay: {'ON' if autoplay else 'OFF'}", True, (255, 255, 255))
             offsetText = hudFont.render(f"Offset: {offsetMs} ms", True, (255, 255, 255))
             calibrateText = hudFont.render(f"Auto-Calibrate Offset (Press Enter)", True, (0, 255, 200))
             if selectedSetting == 0:
-                songText = hudFont.render(f"> Selected Song: {songTitle}", True, (255, 255, 255))
+                songText = hudFont.render(f"> Selected Song: {songTitle}{bestLabel}", True, (255, 255, 255))
             elif selectedSetting == 1:
                 scrollSpeedText = hudFont.render(f"> Scroll Speed: {'0.25(Default)' if SCROLL_SPEED == 0.25 else f'{SCROLL_SPEED:.2f}'}", True, (255, 255, 255))
             elif selectedSetting == 2:
@@ -669,6 +690,13 @@ async def main():
                     grade = "C"
                 else:
                     grade = "D"
+                if not autoplay:
+                    slug = SONG["title"].replace(" ", "_")
+                    bestKey = f"bestScore_{slug}"
+                    prevBest = int(getSetting(bestKey) or 0)
+                    if score > prevBest:
+                        setSetting(bestKey, score)
+                        setSetting(f"bestGrade_{slug}", grade)
                 break
 
 
