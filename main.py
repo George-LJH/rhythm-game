@@ -300,6 +300,7 @@ async def main():
     selectedSong = 0
     selectedSetting = 0
     autoplay = False
+    offsetMs = 0
 
     while True:
         # notes = [generateNote(i * 500 + 2000) for i in range(20)]
@@ -312,17 +313,7 @@ async def main():
         xDividers = [LANE_WIDTH * i for i in range(1, NUM_LANES)]
         font = pygame.font.Font("JetBrainsMono.ttf", 48)
         hudFont = pygame.font.Font("JetBrainsMono.ttf", 28)
-        # X divider order: L, U, D, R
-        # KEYS: dict[Any, int] = {
-        #     pygame.K_UP: 1,
-        #     pygame.K_DOWN: 2,
-        #     pygame.K_LEFT: 0,
-        #     pygame.K_RIGHT: 3,
-        #     pygame.K_d: 0,
-        #     pygame.K_f: 1,
-        #     pygame.K_j: 2,
-        #     pygame.K_k: 3,
-        # }
+
         GOOD_HIT_WINDOW = 150
         PERFECT_HIT_WINDOW = 100
         good = 0
@@ -357,8 +348,43 @@ async def main():
                     pygame.quit()
                     sys.exit()
                 if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
-                    waiting = False
-                    break
+                    if selectedSetting == 4:
+                        calStart = pygame.time.get_ticks()
+                        nextClick = 500
+                        diffs = []
+                        calibrating = True
+                        while calibrating:
+                            calTime = pygame.time.get_ticks() - calStart
+                            if calTime >= nextClick and nextClick <= 4000:
+                                hitSound.play()
+                                nextClick += 500
+                            screen.fill((0, 0, 0))
+                            cTitle = font.render("Audio Calibration", True, (255, 255, 255))
+                            cSub = hudFont.render(f"Press SPACE on beep ({len(diffs)}/8)", True, (255, 255, 255))
+                            screen.blit(cTitle, (SCREEN_WIDTH // 2 - cTitle.get_width() // 2, SCREEN_HEIGHT // 2 - cTitle.get_height() // 2))
+                            screen.blit(cSub, (SCREEN_WIDTH // 2 - cSub.get_width() // 2, SCREEN_HEIGHT // 2 + cTitle.get_height() // 2 + 10))
+                            pygame.display.flip()
+                            for cevent in pygame.event.get():
+                                if cevent.type == pygame.QUIT:
+                                    pygame.quit()
+                                    sys.exit()
+                                if cevent.type == pygame.KEYDOWN:
+                                    if cevent.key == pygame.K_ESCAPE:
+                                        calibrating = False
+                                    elif cevent.key == pygame.K_SPACE and len(diffs) < 8:
+                                        nearestBeat = round(calTime / 500) * 500
+                                        diffs.append(calTime - nearestBeat)
+                                        if len(diffs) == 8:
+                                            offsetMs = int(sum(diffs) / len(diffs))
+                                            calibrating = False
+                            if calTime > 4500:
+                                if diffs:
+                                    offsetMs = int(sum(diffs) / len(diffs))
+                                calibrating = False
+                            await asyncio.sleep(1 / 60)
+                    else:
+                        waiting = False
+                        break
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_LEFT and selectedSetting == 0:
                         selectedSong = (selectedSong - 1) % len(SONGS)
@@ -370,28 +396,39 @@ async def main():
                         SCROLL_SPEED = min(1.0, round(SCROLL_SPEED + 0.05, 2))
                     elif (event.key == pygame.K_RIGHT  or event.key == pygame.K_LEFT) and selectedSetting == 2:
                         autoplay = not autoplay
-
+                    elif event.key == pygame.K_LEFT and selectedSetting == 3:
+                        offsetMs = max(-500, offsetMs - 10)
+                    elif event.key == pygame.K_RIGHT and selectedSetting == 3:
+                        offsetMs = min(500, offsetMs + 10)
 
 
                     elif event.key == pygame.K_UP:
-                        selectedSetting = (selectedSetting - 1) % 3
+                        selectedSetting = (selectedSetting - 1) % 5
                     elif event.key == pygame.K_DOWN:
-                        selectedSetting = (selectedSetting + 1) % 3
+                        selectedSetting = (selectedSetting + 1) % 5
                     
 
             songTitle = SONGS[selectedSong]["title"]
             songText = hudFont.render(f"Selected Song: {songTitle}", True, (255, 255, 255))
             scrollSpeedText = hudFont.render(f"Scroll Speed: {'0.25(Default)' if SCROLL_SPEED == 0.25 else f'{SCROLL_SPEED:.2f}'}", True, (255, 255, 255))
             autoplayText = hudFont.render(f"Autoplay: {'ON' if autoplay else 'OFF'}", True, (255, 255, 255))
+            offsetText = hudFont.render(f"Offset: {offsetMs} ms", True, (255, 255, 255))
+            calibrateText = hudFont.render(f"Auto-Calibrate Offset (Press Enter)", True, (0, 255, 200))
             if selectedSetting == 0:
                 songText = hudFont.render(f"> Selected Song: {songTitle}", True, (255, 255, 255))
             elif selectedSetting == 1:
                 scrollSpeedText = hudFont.render(f"> Scroll Speed: {'0.25(Default)' if SCROLL_SPEED == 0.25 else f'{SCROLL_SPEED:.2f}'}", True, (255, 255, 255))
             elif selectedSetting == 2:
                 autoplayText = hudFont.render(f"> Autoplay: {'ON' if autoplay else 'OFF'}", True, (255, 255, 255))
+            elif selectedSetting == 3:
+                offsetText = hudFont.render(f"> Offset: {offsetMs} ms", True, (255, 255, 255))
+            elif selectedSetting == 4:
+                calibrateText = hudFont.render(f"> Auto-Calibrate Offset (Press Enter)", True, (0, 255, 200))
             screen.blit(songText, (SCREEN_WIDTH // 2 - songText.get_width() // 2, SCREEN_HEIGHT // 2 + title.get_height() // 2 + startText.get_height() + 10))
             screen.blit(scrollSpeedText, (SCREEN_WIDTH // 2 - scrollSpeedText.get_width() // 2, SCREEN_HEIGHT // 2 + title.get_height() // 2 + startText.get_height() + songText.get_height() + 10))
             screen.blit(autoplayText, (SCREEN_WIDTH // 2 - autoplayText.get_width() // 2, SCREEN_HEIGHT // 2 + title.get_height() // 2 + startText.get_height() + songText.get_height() + scrollSpeedText.get_height() + 10))
+            screen.blit(offsetText, (SCREEN_WIDTH // 2 - offsetText.get_width() // 2, SCREEN_HEIGHT // 2 + title.get_height() // 2 + startText.get_height() + songText.get_height() + scrollSpeedText.get_height() + autoplayText.get_height() + 10))
+            screen.blit(calibrateText, (SCREEN_WIDTH // 2 - calibrateText.get_width() // 2, SCREEN_HEIGHT // 2 + title.get_height() // 2 + startText.get_height() + songText.get_height() + scrollSpeedText.get_height() + autoplayText.get_height() + offsetText.get_height() + 10))
             pygame.display.flip()
             
             await asyncio.sleep(1 / 60)
@@ -409,10 +446,11 @@ async def main():
             pygame.display.flip()
             await asyncio.sleep(1)
         startTime = pygame.time.get_ticks()
-        nextBeatMs = 2000.0
+        nextBeatMs = 2000.0 + offsetMs
         beatCount = 0
         beatIntervalsMs = 60000 / SONG["bpm"]
         laneLabels = [font.render(lane["label"], True, (255, 255, 255)) for lane in LANE_CONFIG]
+        particles = []
         while True:
             currentTime = pygame.time.get_ticks() - startTime
             # 1. Event handling
@@ -457,6 +495,16 @@ async def main():
                                     combo += 1
                                     if combo > maxCombo:
                                         maxCombo = combo
+                                    cx = key * LANE_WIDTH + LANE_WIDTH // 2
+                                    for _ in range(8):
+                                        particles.append({
+                                            "x": cx,
+                                            "y": yHitValue,
+                                            "vx": random.uniform(-4, 4),
+                                            "vy": random.uniform(-6, -1),
+                                            "life": random.randint(20, 40),
+                                            "color": LANE_CONFIG[key]["color"]
+                                        })
                                     break
                 elif event.type == pygame.KEYUP:
                     if event.key in KEYS:
@@ -466,6 +514,7 @@ async def main():
                                 note["holding"] = False
                                 SONG["holdSounds"][note["lane"]].stop()
                                 if currentTime < note["endTime"] - GOOD_HIT_WINDOW:
+                                    missed += 1
                                     combo = 0
                                     judgment, judgmentColor, judgmentTime = "MISS", (255, 80, 80), currentTime
                                     timingText = ""
@@ -546,13 +595,16 @@ async def main():
             progress = min(1.0, max(0.0, currentTime / songDur if songDur > 0 else 0))
             pygame.draw.rect(screen, (40, 40, 40), (0, 0, SCREEN_WIDTH, 20))
             pygame.draw.rect(screen, (0, 255, 200), (0, 0, SCREEN_WIDTH * progress, 20))
-            scoreText = hudFont.render(f"Perfect: {perfect} Good: {good} Missed: {missed} Combo: {combo}", True, (255, 255, 255))
+            scoreText = hudFont.render(f"Score: {score} Perfect: {perfect} Good: {good} Missed: {missed} Combo: {combo}", True, (255, 255, 255))
             fontSurf = pygame.Surface((SCREEN_WIDTH, 100), pygame.SRCALPHA)
 
             for i in range(NUM_LANES):
                 laneX = i * LANE_WIDTH
                 if currentTime - laneFeedback[i] < 100:
-                    pygame.draw.rect(screen, (60, 60, 60), (laneX, 0, LANE_WIDTH, SCREEN_HEIGHT))
+                    glow = pygame.Surface((LANE_WIDTH, yHitValue), pygame.SRCALPHA)
+                    r, g, b = LANE_CONFIG[i]["color"]
+                    glow.fill((r, g, b, 70))
+                    screen.blit(glow, (laneX, 0))
                 pygame.draw.rect(
                     screen,
                     LANE_CONFIG[i]["color"],
@@ -587,7 +639,14 @@ async def main():
                     if bottom > endY:
                         holdPad = max(12, LANE_WIDTH // 4)
                         pygame.draw.rect(screen, noteColor, (laneX + holdPad, endY, LANE_WIDTH - holdPad * 2, bottom - endY))
-
+            for p in particles[:]:
+                p["x"] += p["vx"]
+                p["y"] += p["vy"]
+                p["life"] -= 1
+                if p["life"] <= 0:
+                    particles.remove(p)
+                else:
+                    pygame.draw.circle(screen, p["color"], (int(p["x"]), int(p["y"])), 3)
             if currentTime - judgmentTime < 300:
                 if timingText:
                     tText = hudFont.render(timingText, True, timingColor)
