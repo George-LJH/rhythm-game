@@ -121,7 +121,7 @@ async def main():
     SONGS = [
         {
             "title": "Fast Paced",
-            "bpm": 120,
+            "bpm": 60,
             "notes": [
                 # Full 8-lane ascending & descending run (C4 -> C5 -> C4)
                 (0, 0, 0), (0.5, 1, 0), (1, 2, 0), (1.5, 3, 0),
@@ -283,7 +283,6 @@ async def main():
             ],
             "beatsPerBass": 1
         },
-
     ]
 
     LANE_CONFIG = [
