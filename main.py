@@ -14,7 +14,7 @@ async def main():
     SCREEN_WIDTH, SCREEN_HEIGHT = 1280, 720
     pygame.mixer.pre_init(44100, -16, 1, 2048)
     pygame.init()
-    pygame.mixer.set_num_channels(16)
+    pygame.mixer.set_num_channels(32)
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
     pygame.display.set_caption("Rhythm Game")
     def generateNote(targetTime):
@@ -62,32 +62,77 @@ async def main():
     ]
     hitSound = createHitSound()
     hitSoundBack = createHitSound(hertz=1200)
-    laneSounds = [
-        createPianoNote(261.63),  # Lane 0 (Left): C4
-        createPianoNote(293.66),  # Lane 1 (Up): D4
-        createPianoNote(392.00),  # Lane 2 (Down): G4
-        createPianoNote(440.00),  # Lane 3 (Right): A4
+    defaultFreqs = [
+        261.63,  # C4
+        293.66,  # D4
+        329.63,  # E4
+        349.23,  # F4
+        392.00,  # G4
+        440.00,  # A4
+        493.88,  # B4
+        523.25,  # C5
     ]
-    defaultShort = laneSounds[:]
-    holdSounds = [
-        createPianoNote(261.63, sustain=True),  # Lane 0 (Left): C4
-        createPianoNote(293.66, sustain=True),  # Lane 1 (Up): D4
-        createPianoNote(392.00, sustain=True),  # Lane 2 (Down): G4
-        createPianoNote(440.00, sustain=True),  # Lane 3 (Right): A4
-    ]
-    defaultLong = holdSounds[:]
+    defaultShort = [createPianoNote(f) for f in defaultFreqs]
+    defaultLong = [createPianoNote(f, sustain=True) for f in defaultFreqs]
     defaultBass = bassNotes[:]
+    def makeSongSounds(freqs):
+        return (
+            [createPianoNote(f) for f in freqs],
+            [createPianoNote(f, sustain=True) for f in freqs],
+        )
+    def makeSongSounds(freqs):
+        return (
+            [createPianoNote(f) for f in freqs],
+            [createPianoNote(f, sustain=True) for f in freqs],
+        )
+
+    korobeinikiShort, korobeinikiLong = makeSongSounds([
+        220.00,  # 0 (A): A3
+        246.94,  # 1 (S): B3
+        261.63,  # 2 (D): C4
+        293.66,  # 3 (F): D4
+        329.63,  # 4 (J): E4
+        349.23,  # 5 (K): F4
+        415.30,  # 6 (L): G#4
+        440.00,  # 7 (;): A4
+    ])
+
+    mountainShort, mountainLong = makeSongSounds([
+        110.00,  # 0 (A): A2
+        123.47,  # 1 (S): B2
+        130.81,  # 2 (D): C3
+        146.83,  # 3 (F): D3
+        155.56,  # 4 (J): D#3
+        164.81,  # 5 (K): E3
+        174.61,  # 6 (L): F3
+        220.00,  # 7 (;): A3
+    ])
+    rushEShort, rushELong = makeSongSounds([
+        329.63,  # 0 (A): E4
+        349.23,  # 1 (S): F4
+        415.30,  # 2 (D): G#4
+        440.00,  # 3 (F): A4
+        493.88,  # 4 (J): B4
+        523.25,  # 5 (K): C5
+        587.33,  # 6 (L): D5
+        659.25,  # 7 (;): E5
+    ])
 
     SONGS = [
         {
             "title": "Fast Paced",
             "bpm": 120,
             "notes": [
+                # Full 8-lane ascending & descending run (C4 -> C5 -> C4)
                 (0, 0, 0), (0.5, 1, 0), (1, 2, 0), (1.5, 3, 0),
-                (2, 2, 0), (2.5, 1, 0), (3, 0, 0), (3.5, 2, 0),
-                (4, 0, 0), (4, 2, 0), (5, 1, 0), (5, 3, 0),
-                (6, 0, 0), (6.5, 2, 0), (7, 1, 0), (7.5, 3, 0),
-                (8, 0, 2), (8, 3, 1),
+                (2, 4, 0), (2.5, 5, 0), (3, 6, 0), (3.5, 7, 0),
+                (4, 6, 0), (4.5, 5, 0), (5, 4, 0), (5.5, 3, 0),
+                (6, 2, 0), (6.5, 1, 0), (7, 0, 0), (7.5, 4, 0),
+                # Two-hand chords & octaves
+                (8, 0, 0), (8, 4, 0), (9, 1, 0), (9, 5, 0),
+                (10, 2, 0), (10, 6, 0), (11, 3, 0), (11, 7, 0),
+                (12, 0, 0), (12.5, 2, 0), (13, 4, 0), (13.5, 7, 0),
+                (14, 0, 1.5), (14, 7, 1.5),
             ],
             "laneSounds": defaultShort,
             "holdSounds": defaultLong,
@@ -98,15 +143,17 @@ async def main():
             "title": "Rush",
             "bpm": 136,
             "notes": [
-                # Driving 16th-note pulse + drop
-                (0, 0, 0), (0.25, 0, 0), (0.5, 0, 0), (0.75, 0, 0), (1, 0, 0.75),
-                (2, 2, 0), (2.25, 2, 0), (2.5, 2, 0), (2.75, 2, 0), (3, 2, 0.75),
-                (4, 3, 0), (4.25, 3, 0), (4.5, 3, 0), (4.75, 3, 0), (5, 3, 0.75),
-                (6, 1, 0), (6.5, 2, 0), (7, 0, 1),
-                # Second phrase with dual-hand chords
-                (8, 0, 0), (8, 2, 0), (8.5, 1, 0), (9, 2, 0), (9.5, 3, 0),
-                (10, 0, 0), (10, 3, 0), (10.5, 2, 0), (11, 1, 0), (11.5, 2, 0),
-                (12, 0, 1.5), (12, 2, 1.5), (14, 1, 1.5), (14, 3, 1.5),
+                # Driving 16th-note pulse across left & right hands
+                (0, 0, 0), (0.25, 0, 0), (0.5, 0, 0), (0.75, 0, 0), (1, 4, 0.75),
+                (2, 2, 0), (2.25, 2, 0), (2.5, 2, 0), (2.75, 2, 0), (3, 6, 0.75),
+                (4, 3, 0), (4.25, 3, 0), (4.5, 3, 0), (4.75, 3, 0), (5, 7, 0.75),
+                (6, 5, 0), (6.5, 4, 0), (7, 0, 1),
+                # Second phrase with wide 8-lane chords & cascades
+                (8, 0, 0), (8, 4, 0), (8.5, 2, 0), (9, 4, 0), (9.5, 7, 0),
+                (10, 1, 0), (10, 5, 0), (10.5, 3, 0), (11, 5, 0), (11.5, 6, 0),
+                (12, 7, 0), (12.25, 6, 0), (12.5, 5, 0), (12.75, 4, 0),
+                (13, 3, 0), (13.25, 2, 0), (13.5, 1, 0), (13.75, 0, 0),
+                (14, 0, 1.5), (14, 4, 1.5), (14, 7, 1.5),
             ],
             "laneSounds": defaultShort,
             "holdSounds": defaultLong,
@@ -117,37 +164,120 @@ async def main():
             "title": "Korobeiniki",
             "bpm": 140,
             "notes": [
-                # Bar 1-2: E B C D* C B A A C E D* C
-                (0, 3, 0), (1, 1, 0), (1.5, 2, 0), (2, 3, 0), (3, 2, 0), (3.5, 1, 0),
-                (4, 0, 0), (5, 0, 0), (5.5, 2, 0), (6, 3, 0), (7, 2, 0), (7.5, 1, 0),
-
-                # Bar 3-4: B* C D E C A A (hold)
-                (8, 1, 0.75), (9.5, 2, 0), (10, 3, 0), (11, 3, 0),
+                # Bar 1-2: E B C D C B A A C E D C
+                (0, 4, 0), (1, 1, 0), (1.5, 2, 0), (2, 3, 0), (3, 2, 0), (3.5, 1, 0),
+                (4, 0, 0), (5, 0, 0), (5.5, 2, 0), (6, 4, 0), (7, 3, 0), (7.5, 2, 0),
+                # Bar 3-4: B C D E C A A (hold)
+                (8, 1, 0.75), (9.5, 2, 0), (10, 3, 0), (11, 4, 0),
                 (12, 2, 0), (13, 0, 0), (14, 0, 1.5),
-
-                # Bar 5-6: (rest) D* F* A G* F E* C E D* C
-                (16.5, 2, 0.75), (18, 3, 0), (19, 3, 0), (20, 2, 0), (20.5, 1, 0),
-                (21, 2, 0.75), (22.5, 2, 0), (23, 3, 0), (24, 2, 0), (24.5, 1, 0),
-
+                # Bar 5-6: D F A G# F E C E D C
+                (16.5, 3, 0.75), (18, 5, 0), (19, 7, 0), (20, 6, 0), (20.5, 5, 0),
+                (21, 4, 0.75), (22.5, 2, 0), (23, 4, 0), (24, 3, 0), (24.5, 2, 0),
                 # Bar 7-8: B B C D E C A A (hold)
-                (25, 1, 0), (26, 1, 0), (26.5, 2, 0), (27, 3, 0), (28, 3, 0),
+                (25, 1, 0), (26, 1, 0), (26.5, 2, 0), (27, 3, 0), (28, 4, 0),
                 (29, 2, 0), (30, 0, 0), (31, 0, 1.5),
             ],
-            "laneSounds": [
-                createPianoNote(220.00),  # Lane 0 (Left): A3
-                createPianoNote(246.94),  # Lane 1 (Up): B3
-                createPianoNote(261.63),  # Lane 2 (Down): C4
-                createPianoNote(329.63),  # Lane 3 (Right): E4
-            ],
-            "holdSounds": [
-                createPianoNote(220.00, sustain=True),  # Lane 0 (Left): A3
-                createPianoNote(246.94, sustain=True),  # Lane 1 (Up): B3
-                createPianoNote(261.63, sustain=True),  # Lane 2 (Down): C4
-                createPianoNote(329.63, sustain=True),  # Lane 3 (Right): E4
-            ],
+            "laneSounds": korobeinikiShort,
+            "holdSounds": korobeinikiLong,
             "bassNotes": [
                 createPianoNote(110.00, duration=0.35),  # A2
                 createPianoNote(82.41, duration=0.35),   # E2
+            ],
+            "beatsPerBass": 1
+        },
+        {
+            "title": "Chill",
+            "bpm": 96,
+            "notes": [
+                # Syncopated lo-fi chords & melody across all 8 keys
+                (0, 0, 0.75), (0, 2, 0.75), (1, 4, 0), (1.5, 6, 0), (2, 7, 0.75), (3, 5, 0),
+                (4, 1, 0), (4, 3, 0), (5, 5, 0), (5.5, 4, 0), (6, 2, 1.5), (6, 6, 1.5),
+                (8, 3, 0.75), (9, 5, 0), (9.5, 6, 0), (10, 7, 0.75), (11, 4, 0),
+                (12, 0, 0), (12, 4, 0), (13, 2, 0), (13.5, 5, 0), (14, 0, 1.5), (14, 7, 1.5),
+            ],
+            "laneSounds": defaultShort,
+            "holdSounds": defaultLong,
+            "bassNotes": defaultBass,
+            "beatsPerBass": 1
+        },
+        {
+            "title": "Ode to Joy",
+            "bpm": 124,
+            "notes": [
+                # Bar 1-2: E E F G | G F E D (lanes 2, 3, 4)
+                (0, 2, 0), (1, 2, 0), (2, 3, 0), (3, 4, 0),
+                (4, 4, 0), (5, 3, 0), (6, 2, 0), (7, 1, 0),
+                # Bar 3-4: C C D E | E D D (hold)
+                (8, 0, 0), (9, 0, 0), (10, 1, 0), (11, 2, 0),
+                (12, 2, 0.75), (13.5, 1, 0), (14, 1, 1.5),
+                # Bar 5-6: E E F G | G F E D (with octave harmony on lane 7)
+                (16, 2, 0), (16, 7, 0), (17, 2, 0), (18, 3, 0), (19, 4, 0),
+                (20, 4, 0), (20, 7, 0), (21, 3, 0), (22, 2, 0), (23, 1, 0),
+                # Bar 7-8: C C D E | D C C (hold with C4+C5 octave)
+                (24, 0, 0), (25, 0, 0), (26, 1, 0), (27, 2, 0),
+                (28, 1, 0.75), (29.5, 0, 0), (30, 0, 1.5), (30, 7, 1.5),
+            ],
+            "laneSounds": defaultShort,
+            "holdSounds": defaultLong,
+            "bassNotes": [
+                createPianoNote(130.81, duration=0.4),  # C3
+                createPianoNote(98.00, duration=0.4),   # G2
+            ],
+            "beatsPerBass": 1
+        },
+        {
+            "title": "Hall of the Mountain King",
+            "bpm": 132,
+            "notes": [
+                # True chromatic melody: A B C D E C E | D# B D# | D Bb(B) D
+                (0, 0, 0), (0.5, 1, 0), (1, 2, 0), (1.5, 3, 0),
+                (2, 5, 0), (2.5, 2, 0), (3, 5, 0.75),
+                (4, 4, 0), (4.5, 1, 0), (5, 4, 0.75),
+                (6, 3, 0), (6.5, 1, 0), (7, 3, 0.75),
+                # Second phrase climbing up to F3 & A3 (lanes 6 & 7)
+                (8, 0, 0), (8.5, 1, 0), (9, 2, 0), (9.5, 3, 0),
+                (10, 5, 0), (10.5, 2, 0), (11, 5, 0), (11.5, 6, 0),
+                (12, 7, 0), (12.5, 5, 0), (13, 2, 0), (13.5, 5, 0),
+                (14, 0, 1.5), (14, 7, 1.5),
+            ],
+            "laneSounds": mountainShort,
+            "holdSounds": mountainLong,
+            "bassNotes": [
+                createPianoNote(55.00, duration=0.35),   # A1
+                createPianoNote(82.41, duration=0.35),   # E2
+            ],
+            "beatsPerBass": 1
+        },{
+            "title": "Rush E",
+            "bpm": 140,
+            "notes": [
+                # 1. Iconic accelerating E4 (lane 0 = A)
+                (0.0, 0, 0),
+                (1.0, 0, 0), (1.5, 0, 0),
+                (2.0, 0, 0), (2.25, 0, 0), (2.5, 0, 0), (2.75, 0, 0),
+                (3.0, 0, 0), (3.125, 0, 0), (3.25, 0, 0), (3.375, 0, 0),
+                (3.5, 0, 0), (3.625, 0, 0), (3.75, 0, 0), (3.875, 0, 0),
+
+                # 2. Bar 1-2: E E E E | E E E E | E F E G#(D#) E | A4 C5
+                (4.0, 0, 0), (4.25, 0, 0), (4.5, 0, 0), (4.75, 0, 0),
+                (5.0, 0, 0), (5.25, 0, 0), (5.5, 0, 0), (5.75, 0, 0),
+                (6.0, 0, 0), (6.25, 1, 0), (6.5, 0, 0), (6.75, 2, 0),
+                (7.0, 0, 0), (7.5, 3, 0), (8.0, 5, 0.5), # Climbs to A4 -> C5!
+
+                # 3. Bar 3-4: D5 D5 D5 D5 | D5 C5 B4 D5 | C5 C5 C5 C5 | C5 B4 A4 C5
+                (9.0, 6, 0), (9.25, 6, 0), (9.5, 6, 0), (9.75, 6, 0),
+                (10.0, 6, 0), (10.25, 5, 0), (10.5, 4, 0), (10.75, 6, 0),
+                (11.0, 5, 0), (11.25, 5, 0), (11.5, 5, 0), (11.75, 5, 0),
+                (12.0, 5, 0), (12.25, 4, 0), (12.5, 3, 0), (12.75, 5, 0),
+
+                # 4. Bar 5-6: B4 B4 B4 B4 | A4 B4 G#4 E4 -> Resolve on A4
+                (13.0, 4, 0), (13.25, 4, 0), (13.5, 4, 0), (13.75, 4, 0),
+                (14.0, 3, 0), (14.25, 4, 0), (14.5, 2, 0), (14.75, 0, 0),
+                (15.0, 3, 1.5), (15.0, 5, 1.5), (15.0, 7, 1.5), # A-minor chord (A4-C5-E5)
+            ],
+            "laneSounds": rushEShort,
+            "holdSounds": rushELong,
+            "bassNotes": [
                 createPianoNote(110.00, duration=0.35),  # A2
                 createPianoNote(82.41, duration=0.35),   # E2
             ],
@@ -155,10 +285,19 @@ async def main():
         },
 
     ]
-    # LANE_CONFIG = 
-    # {"key": pygame.K_a, "label": "A", "color": (255, 80, 120)},
-    # {"key": pygame.K_s, "label": "S", "color": (255, 150, 80)},
-    # {"key": pygame.K_d}
+
+    LANE_CONFIG = [
+    {"key": pygame.K_a, "label": "A", "color": (255, 80, 120)},
+    {"key": pygame.K_s, "label": "S", "color": (255, 150, 80)},
+    {"key": pygame.K_d, "label": "D", "color": (255, 220, 80)},
+    {"key": pygame.K_f, "label": "F", "color": (100, 255, 140)},
+    {"key": pygame.K_j, "label": "J", "color": (80, 200, 255)},
+    {"key": pygame.K_k, "label": "K", "color": (120, 140, 255)},
+    {"key": pygame.K_l, "label": "L", "color": (200, 120, 255)},
+    {"key": pygame.K_SEMICOLON, "label": ";", "color": (255, 120, 200)}
+    ]
+    NUM_LANES = len(LANE_CONFIG)
+    KEYS = {lane["key"]: i for i, lane in enumerate(LANE_CONFIG)}
     selectedSong = 0
     selectedSetting = 0
     autoplay = False
@@ -170,20 +309,21 @@ async def main():
 
         # GAME CONSTANTS
         yHitValue = SCREEN_HEIGHT - 150
-        xDividers = [SCREEN_WIDTH // 4 * i for i in range(1, 4)]
+        LANE_WIDTH = SCREEN_WIDTH // NUM_LANES
+        xDividers = [LANE_WIDTH * i for i in range(1, NUM_LANES)]
         font = pygame.font.Font("JetBrainsMono.ttf", 48)
         hudFont = pygame.font.Font("JetBrainsMono.ttf", 28)
         # X divider order: L, U, D, R
-        KEYS: dict[Any, int] = {
-            pygame.K_UP: 1,
-            pygame.K_DOWN: 2,
-            pygame.K_LEFT: 0,
-            pygame.K_RIGHT: 3,
-            pygame.K_d: 0,
-            pygame.K_f: 1,
-            pygame.K_j: 2,
-            pygame.K_k: 3,
-        }
+        # KEYS: dict[Any, int] = {
+        #     pygame.K_UP: 1,
+        #     pygame.K_DOWN: 2,
+        #     pygame.K_LEFT: 0,
+        #     pygame.K_RIGHT: 3,
+        #     pygame.K_d: 0,
+        #     pygame.K_f: 1,
+        #     pygame.K_j: 2,
+        #     pygame.K_k: 3,
+        # }
         GOOD_HIT_WINDOW = 150
         PERFECT_HIT_WINDOW = 100
         good = 0
@@ -192,7 +332,7 @@ async def main():
         combo = 0
         score = 0
         maxCombo = 0
-        laneFeedback = [-1000, -1000, -1000, -1000]
+        laneFeedback = [-1000] * NUM_LANES
         judgment = ""
         timingText = ""
         timingColor = (200, 200, 200)
@@ -200,12 +340,12 @@ async def main():
         judgmentTime = -1000
         waiting = True
         SCROLL_SPEED = 0.25
-        LANE_COLORS = [
-            (255, 80, 120),
-            (80, 200, 255),
-            (100, 255, 140),
-            (255, 220, 80),
-        ]
+        # LANE_COLORS = [
+        #     (255, 80, 120),
+        #     (80, 200, 255),
+        #     (100, 255, 140),
+        #     (255, 220, 80),
+        # ]
         while waiting:
             screen.fill((0, 0, 0))
             title = font.render("Rhythm Game", True, (255, 255, 255))
@@ -273,10 +413,7 @@ async def main():
         nextBeatMs = 2000.0
         beatCount = 0
         beatIntervalsMs = 60000 / SONG["bpm"]
-        leftArrow = font.render("D", True, (255, 255, 255))
-        rightArrow = font.render("F", True, (255, 255, 255))
-        upArrow = font.render("J", True, (255, 255, 255))
-        downArrow = font.render("K", True, (255, 255, 255))
+        laneLabels = [font.render(lane["label"], True, (255, 255, 255)) for lane in LANE_CONFIG]
         while True:
             currentTime = pygame.time.get_ticks() - startTime
             # 1. Event handling
@@ -334,32 +471,32 @@ async def main():
                                     judgment, judgmentColor, judgmentTime = "MISS", (255, 80, 80), currentTime
                                     timingText = ""
                                 break
-                elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                    # Pause
-                    pauseStart = pygame.time.get_ticks()
-                    for sound in SONG["holdSounds"]:
-                        sound.stop()
-                    for sound in SONG["laneSounds"]:
-                        sound.stop()
-                    for sound in SONG["bassSounds"]:
-                        sound.stop()
-                    paused = True
-                    while paused:
-                        screen.fill((0, 0, 0))
-                        pauseText = font.render("Paused", True, (255, 255, 255))
-                        screen.blit(pauseText, (SCREEN_WIDTH // 2 - pauseText.get_width() // 2, SCREEN_HEIGHT // 2 - pauseText.get_height() // 2))
-                        resumeText = hudFont.render("Press Enter to Resume", True, (255, 255, 255))
-                        screen.blit(resumeText, (SCREEN_WIDTH // 2 - resumeText.get_width() // 2, SCREEN_HEIGHT // 2 + pauseText.get_height() // 2 + 10))
-                        pygame.display.flip()
-                        for event in pygame.event.get():
-                            if event.type == pygame.QUIT:
-                                pygame.quit()
-                                sys.exit()
-                            if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
-                                startTime += pygame.time.get_ticks() - pauseStart
-                                paused = False
-                                break
-                        await asyncio.sleep(1 / 60)
+                    elif event.key == pygame.K_ESCAPE:
+                        # Pause
+                        pauseStart = pygame.time.get_ticks()
+                        for sound in SONG["holdSounds"]:
+                            sound.stop()
+                        for sound in SONG["laneSounds"]:
+                            sound.stop()
+                        for sound in SONG["bassNotes"]:
+                            sound.stop()
+                        paused = True
+                        while paused:
+                            screen.fill((0, 0, 0))
+                            pauseText = font.render("Paused", True, (255, 255, 255))
+                            screen.blit(pauseText, (SCREEN_WIDTH // 2 - pauseText.get_width() // 2, SCREEN_HEIGHT // 2 - pauseText.get_height() // 2))
+                            resumeText = hudFont.render("Press Enter to Resume", True, (255, 255, 255))
+                            screen.blit(resumeText, (SCREEN_WIDTH // 2 - resumeText.get_width() // 2, SCREEN_HEIGHT // 2 + pauseText.get_height() // 2 + 10))
+                            pygame.display.flip()
+                            for event in pygame.event.get():
+                                if event.type == pygame.QUIT:
+                                    pygame.quit()
+                                    sys.exit()
+                                if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
+                                    startTime += pygame.time.get_ticks() - pauseStart
+                                    paused = False
+                                    break
+                            await asyncio.sleep(1 / 60)
 
 
             # 2. Movement and game logic
@@ -395,6 +532,7 @@ async def main():
                         SONG["holdSounds"][note["lane"]].stop()
                         score += 200
                         judgment, judgmentColor, judgmentTime = "HELD!", (0, 255, 200), currentTime
+                        laneFeedback[note["lane"]] = currentTime
             if currentTime >= nextBeatMs:
                 if beatCount % 2 == 0:
                     kickSound.play()
@@ -412,43 +550,45 @@ async def main():
             scoreText = hudFont.render(f"Perfect: {perfect} Good: {good} Missed: {missed} Combo: {combo}", True, (255, 255, 255))
             fontSurf = pygame.Surface((SCREEN_WIDTH, 100), pygame.SRCALPHA)
 
-            for i in range(4):
+            for i in range(NUM_LANES):
+                laneX = i * LANE_WIDTH
                 if currentTime - laneFeedback[i] < 100:
-                    pygame.draw.rect(screen, (60, 60, 60), (i * SCREEN_WIDTH // 4, 0, SCREEN_WIDTH // 4, SCREEN_HEIGHT))
-                pygame.draw.rect(screen, LANE_COLORS[i], (i * SCREEN_WIDTH // 4 + 10, yHitValue - 10, SCREEN_WIDTH // 4 - 20, 20), 5)
-
+                    pygame.draw.rect(screen, (60, 60, 60), (laneX, 0, LANE_WIDTH, SCREEN_HEIGHT))
+                pygame.draw.rect(
+                    screen,
+                    LANE_CONFIG[i]["color"],
+                    (laneX + 8, yHitValue - 10, LANE_WIDTH - 16, 20),
+                    5
+                )
+                label = laneLabels[i]
+                fontSurf.blit(label, (laneX + LANE_WIDTH // 2 - label.get_width() // 2, 50 - label.get_height() // 2))
             lineThickness = 10 if currentTime - judgmentTime < 100 else 5
             pygame.draw.line(screen, (255, 255, 255), (0, yHitValue), (SCREEN_WIDTH, yHitValue), lineThickness)
-            fontSurf.blit(leftArrow, (SCREEN_WIDTH // 4 * 0 + SCREEN_WIDTH // 8 - leftArrow.get_width() // 2, 50 - leftArrow.get_height() // 2))
-            fontSurf.blit(upArrow, (SCREEN_WIDTH // 4 * 1 + SCREEN_WIDTH // 8 - upArrow.get_width() // 2, 50 - upArrow.get_height() // 2))
-            fontSurf.blit(downArrow, (SCREEN_WIDTH // 4 * 2 + SCREEN_WIDTH // 8 - downArrow.get_width() // 2, 50 - downArrow.get_height() // 2))
-            fontSurf.blit(rightArrow, (SCREEN_WIDTH // 4 * 3 + SCREEN_WIDTH // 8 - rightArrow.get_width() // 2, 50 - rightArrow.get_height() // 2))
-
+            
             screen.blit(fontSurf, (0, SCREEN_HEIGHT - 110))
             screen.blit(scoreText, (SCREEN_WIDTH // 2 - scoreText.get_width() // 2, 26))    
-            for x in xDividers:
-                pygame.draw.line(screen, (255, 255, 255), (x, 0), (x, SCREEN_HEIGHT), 2)
-            
-            for note in notes:
+            for i, x in enumerate(xDividers, start=1):
+                color = (0, 255, 200) if i == 4 else (90, 90, 90)
+                width = 4 if i == 4 else 1
+                pygame.draw.line(screen, color, (x, 0), (x, SCREEN_HEIGHT), width)
 
+            for note in notes:
                 dist = note["time"] - currentTime
                 y = yHitValue - (dist * SCROLL_SPEED)
                 endDist = note["endTime"] - currentTime
                 endY = yHitValue - (endDist * SCROLL_SPEED)
+                
+                lane = note["lane"]
+                laneX = lane * LANE_WIDTH
+                noteColor = LANE_CONFIG[lane]["color"]
                 if 0 < y < SCREEN_HEIGHT and not note["hit"]:
-                    pygame.draw.rect(
-                        screen,
-                        LANE_COLORS[note["lane"]],
-                        (note["lane"] * SCREEN_WIDTH // 4 + 10, y - 10, SCREEN_WIDTH // 4 - 20, 20)
-                    )
+                    pygame.draw.rect(screen, noteColor, (laneX + 8, y - 10, LANE_WIDTH - 16, 20))
                 if note["endTime"] > note["time"] and (not note["hit"] or note["holding"]) and not note["missed"]:
                     bottom = yHitValue if note["holding"] else y
                     if bottom > endY:
-                        pygame.draw.rect(
-                            screen,
-                            LANE_COLORS[note["lane"]],
-                            (note["lane"] * SCREEN_WIDTH // 4 + 40, endY, SCREEN_WIDTH // 4 - 80, bottom - endY)
-                        )
+                        holdPad = max(12, LANE_WIDTH // 4)
+                        pygame.draw.rect(screen, noteColor, (laneX + holdPad, endY, LANE_WIDTH - holdPad * 2, bottom - endY))
+
             if currentTime - judgmentTime < 300:
                 if timingText:
                     tText = hudFont.render(timingText, True, timingColor)
