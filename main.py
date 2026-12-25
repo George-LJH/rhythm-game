@@ -14,7 +14,7 @@ import math
 
 # pyrefly: ignore[missing-import]
 from pyscript import window
-
+import json
 
 async def main():
     SCREEN_WIDTH, SCREEN_HEIGHT = 1280, 720
@@ -588,6 +588,19 @@ async def main():
             "beatsPerBass": 2.0,
         }
     ]
+    savedSongs = json.loads(getSetting("customSongs") or "[]")
+    for s in savedSongs:
+        sShort, sLong = makeSongSounds(defaultFreqs, instrument=s.get("instrument", "piano"))
+        SONGS.append({
+            "title": s["title"],
+            "bpm": s["bpm"],
+            "notes": [tuple(n) for n in s["notes"]],
+            "laneSounds": sShort,
+            "holdSounds": sLong,
+            "bassNotes": defaultBass,
+            "beatsPerBass": s.get("beatsPerBass", 1),
+            "custom": True,
+        })
 
     LANE_CONFIG = [
         {"key": pygame.K_a, "label": "A", "color": (255, 80, 120)},
@@ -607,6 +620,9 @@ async def main():
     songRate = 1.0
     offsetMs = int(getSetting("offsetMs") or 0)
 
+
+    quitToMenu = False
+    restartSong = False
     while True:
         # notes = [generateNote(i * 500 + 2000) for i in range(20)]
 
@@ -625,6 +641,7 @@ async def main():
         combo = 0
         score = 0
         maxCombo = 0
+        multiplier = 1.0
         hp = 50.0
         laneFeedback = [-1000] * NUM_LANES
         judgment = ""
@@ -632,14 +649,10 @@ async def main():
         timingColor = (200, 200, 200)
         judgmentColor = (255, 255, 255)
         judgmentTime = -1000
-        waiting = True
+        quitToMenu = False
+        waiting = not restartSong
+        restartSong = False
         SCROLL_SPEED = 0.25
-        # LANE_COLORS = [
-        #     (255, 80, 120),
-        #     (80, 200, 255),
-        #     (100, 255, 140),
-        #     (255, 220, 80),
-        # ]
         pygame.key.set_repeat(360, 65)
         while waiting:
             screen.fill((0, 0, 0))
@@ -721,10 +734,146 @@ async def main():
                                     setSetting("offsetMs", offsetMs)
                                 calibrating = False
                             await asyncio.sleep(1 / 60)
+                    elif selectedSetting == 6:
+                        pygame.key.set_repeat(0)
+                        recStart = pygame.time.get_ticks()
+                        nextBeat = 0
+                        recordedNotes = []
+                        recording = True
+                        instruments = ["piano", "guitar", "chiptune", "flute", "organ"]
+                        instIdx = 0
+                        recShort, recLong = makeSongSounds(defaultFreqs, instrument=instruments[instIdx])
+                        while recording:
+                            recTime = pygame.time.get_ticks() - recStart
+                            if recTime >= nextBeat:
+                                hitSound.play()
+                                nextBeat += 500
+                            screen.fill((0, 0, 0))
+                            rTitle = font.render(
+                                f"Recording ({instruments[instIdx].upper()})", True, (255, 200, 80)
+                            )
+                            rSub = hudFont.render(
+                                f"Notes: {len(recordedNotes)} | TAB: Instrument | ESC: Save",
+                                True,
+                                (255, 200, 80)
+                            )
+                            screen.blit(rTitle, (SCREEN_WIDTH // 2 - rTitle.get_width() // 2, SCREEN_HEIGHT // 2 - rTitle.get_height() // 2))
+                            screen.blit(rSub, (SCREEN_WIDTH // 2 - rSub.get_width() // 2, SCREEN_HEIGHT // 2 + rTitle.get_height() // 2 + 50))
+                            pygame.display.flip()
+                            for revent in pygame.event.get():
+                                if revent.type == pygame.QUIT:
+                                    pygame.quit()
+                                    sys.exit()
+                                if revent.type == pygame.KEYDOWN:
+                                    if revent.key == pygame.K_TAB:
+                                        instIdx = (instIdx + 1) % len(instruments)
+                                        recShort, recLong = makeSongSounds(defaultFreqs, instrument=instruments[instIdx])
+                                    elif revent.key in KEYS:
+                                        lane = KEYS[revent.key]
+                                        laneChannels[lane].play(recShort[lane])
+                                        beat = round((recTime / 500) * 4) / 4
+                                        recordedNotes.append((beat, lane, 0))
+                                    elif revent.key == pygame.K_ESCAPE:
+                                        if recordedNotes:
+                                            customTitle = ""
+                                            naming = True
+                                            while naming:
+                                                screen.fill((0, 0, 0))
+                                                nTitle = font.render(
+                                                    "Name Your Song:", True, (255, 255, 255)
+                                                )
+                                                nInput = hudFont.render(
+                                                    f"{customTitle}_",
+                                                    True,
+                                                    (0, 255, 200)
+                                                )
+                                                screen.blit(nTitle, (SCREEN_WIDTH // 2 - nTitle.get_width() // 2, SCREEN_HEIGHT // 2 - 50))
+                                                screen.blit(nInput, (SCREEN_WIDTH // 2 - nInput.get_width() // 2, SCREEN_HEIGHT // 2 + 20))
+                                                pygame.display.flip()
+                                                for nevent in pygame.event.get():
+                                                    if nevent.type == pygame.QUIT:
+                                                        pygame.quit()
+                                                        sys.exit()
+                                                    if nevent.type == pygame.KEYDOWN:
+                                                        if nevent.key == pygame.K_ESCAPE:
+                                                            naming = False
+                                                        elif nevent.key == pygame.K_RETURN:
+                                                            naming = False
+                                                            SONGS.append(
+                                                                {
+                                                                    "title": customTitle or f"Custom Song {len(SONGS) + 1}",
+                                                                    "bpm": 120,
+                                                                    "notes": recordedNotes,
+                                                                    "laneSounds": recShort,
+                                                                    "holdSounds": recLong,
+                                                                    "bassNotes": defaultBass,
+                                                                    "beatsPerBass": 1,
+                                                                    "custom": True,
+                                                                }
+                                                            )
+                                                            selectedSong = len(SONGS) - 1
+                                                            savedSongs.append({
+                                                                "title": customTitle or f"Custom Song {len(SONGS)}",
+                                                                "bpm": 120,
+                                                                "notes": recordedNotes,
+                                                                "instrument": instruments[instIdx],
+                                                            })
+                                                            setSetting("customSongs", json.dumps(savedSongs))
+                                                        elif nevent.key == pygame.K_BACKSPACE:
+                                                            customTitle = customTitle[:-1]
+                                                        else:
+                                                            char = nevent.unicode
+                                                            if char.isprintable():
+                                                                customTitle += char
+                                                await asyncio.sleep(1 / 60)
+                                            
+                                            selectedSong = len(SONGS) - 1
+                                            exportText = json.dumps({
+                                                "title": customTitle or f"Custom Song {len(SONGS)}",
+                                                "bpm": 120,
+                                                "notes": recordedNotes,
+                                                "instrument": instruments[instIdx],
+                                            })
+                                            window.navigator.clipboard.writeText(exportText)
+
+
+                                        recording = False
+                        
+                            await asyncio.sleep(1 / 60)
+                        pygame.key.set_repeat(360, 65)
+                    elif selectedSetting == 7:
+                        raw = window.prompt("Paste your song data here:")
+                        if raw:
+                            try:
+                                data = json.loads(raw)
+                                sShort, sLong = makeSongSounds(defaultFreqs, instrument=data.get("instrument", "piano"))
+                                newSong = {
+                                    "title": str(data.get("title", f"Imported {len(SONGS) + 1}")),
+                                    "bpm": int(data.get("bpm", 120)),
+                                    "notes": [(float(b), int(l), float(h)) for b, l, h in data["notes"]],
+                                    "laneSounds": sShort,
+                                    "holdSounds": sLong,
+                                    "bassNotes": defaultBass,
+                                    "beatsPerBass": 1,
+                                    "custom": True,
+                                }
+                                SONGS.append(newSong)
+                                savedSongs.append({
+                                    "title": newSong["title"],
+                                    "bpm": newSong["bpm"],
+                                    "notes": newSong["notes"],
+                                    "instrument": data.get("instrument", "piano"),
+                                })
+                                setSetting("customSongs", json.dumps(savedSongs))
+                                selectedSong = len(SONGS) - 1
+                                hitSound.play()
+                            except Exception as e:
+                                window.alert(f"Failed to import song: {e}")
                     else:
                         waiting = False
                         break
                 if event.type == pygame.KEYDOWN:
+                    hitSoundBack.play()
                     if event.key == pygame.K_LEFT and selectedSetting == 0:
                         selectedSong = (selectedSong - 1) % len(SONGS)
                     elif event.key == pygame.K_RIGHT and selectedSetting == 0:
@@ -749,9 +898,17 @@ async def main():
                         songRate = round(min(2.0, songRate + 0.05), 2)
 
                     elif event.key == pygame.K_UP:
-                        selectedSetting = (selectedSetting - 1) % 6
+                        selectedSetting = (selectedSetting - 1) % 8
                     elif event.key == pygame.K_DOWN:
-                        selectedSetting = (selectedSetting + 1) % 6
+                        selectedSetting = (selectedSetting + 1) % 8
+                    elif event.key in (pygame.K_DELETE, pygame.K_BACKSPACE):
+                        if SONGS[selectedSong].get("custom"):
+                            numBuiltIn = len(SONGS) - len(savedSongs)
+                            savedSongs.pop(selectedSong - numBuiltIn)
+                            setSetting("customSongs", json.dumps(savedSongs))
+                            SONGS.pop(selectedSong)
+                            selectedSong = max(0, selectedSong - 1)
+                            hitSoundBack.play()
 
             songTitle = SONGS[selectedSong]["title"]
             slug = f"{songTitle.replace(' ', '_')}_{songRate:.2f}"
@@ -761,17 +918,20 @@ async def main():
             badgeTag = f" [{bestBadge}]" if bestBadge else ""
             bestLabel = f" [Best: {bestScore} ({bestGrade}){badgeTag}]" if bestScore > 0 else ""
             menuItems = [
-                (f"Selected Song: {songTitle}{bestLabel}", (255, 255, 255)),
+                (f"Selected Song: {songTitle}{bestLabel}{" [DEL: Delete Song]" if SONGS[selectedSong].get("custom") else ""}", (255, 255, 255)),
                 (f"Scroll Speed: {'0.25(Default)' if SCROLL_SPEED == 0.25 else f'{SCROLL_SPEED:.2f}'}", (255, 255, 255)),
                 (f"Autoplay: {'ON' if autoplay else 'OFF'}", (255, 255, 255)),
                 (f"Offset: {offsetMs} ms", (255, 255, 255)),
                 (f"Song Speed: {songRate:.2f}x", (255, 255, 255)),
                 ("Auto-Calibrate Offset (Press Enter)", (0, 255, 200)),
+                ("Record Custom Songs (Press Enter)", (255, 200, 80)),
+                ("Import Song (Press Enter)", (120, 200, 255)),
             ]
 
             baseY = SCREEN_HEIGHT // 2 + title.get_height() // 2 + startText.get_height() + 10
             for idx, (label, color) in enumerate(menuItems):
                 prefix = "> " if selectedSetting == idx else ""
+                
                 surf = hudFont.render(f"{prefix}{label}", True, color)
                 screen.blit(surf, (SCREEN_WIDTH // 2 - surf.get_width() // 2, baseY + idx * 34))
 
@@ -843,6 +1003,7 @@ async def main():
 
                         # hitSound.play()
                         laneFeedback[key] = currentTime
+                        hitSomething = False
                         for note in notes:
                             if (
                                 note["lane"] == key
@@ -851,6 +1012,7 @@ async def main():
                             ):
                                 scoreTime = abs(currentTime - note["time"])
                                 if scoreTime <= GOOD_HIT_WINDOW:
+                                    hitSomething = True
                                     diff = int(currentTime - note["time"])
                                     if abs(diff) <= 15:
                                         timingText = ""
@@ -866,9 +1028,10 @@ async def main():
                                         laneChannels[key].play(SONG["holdSounds"][key], loops=-1)
                                     else:
                                         laneChannels[key].play(SONG["laneSounds"][key])
+                                    multiplier = min(4.0, 1.0 + (combo // 10) * 0.5)
                                     if scoreTime <= PERFECT_HIT_WINDOW:
                                         perfect += 1
-                                        score += int(300 * songRate)
+                                        score += int(300 * songRate * multiplier)
                                         judgment, judgmentColor, judgmentTime = (
                                             "PERFECT!",
                                             (0, 255, 200),
@@ -877,7 +1040,7 @@ async def main():
                                         hp = min(100.0, hp + 2.5)
                                     else:
                                         good += 1
-                                        score += int(100 * songRate)
+                                        score += int(100 * songRate * multiplier)
                                         judgment, judgmentColor, judgmentTime = (
                                             "GOOD",
                                             (100, 255, 100),
@@ -900,6 +1063,69 @@ async def main():
                                             }
                                         )
                                     break
+                        if not hitSomething:
+                            hp = max(0.0, hp - 2.0)
+                    elif event.key == pygame.K_ESCAPE:
+                        # Pause
+                        pauseStart = pygame.time.get_ticks()
+                        for ch in laneChannels:
+                            ch.stop()
+                        bassChannel.stop()
+                        paused = True
+                        pauseChoice = 0
+                        pauseItems = ["Resume", "Restart Song", "Quit to Menu"]
+                        while paused:
+                            screen.fill((0, 0, 0))
+                            pauseText = font.render("Paused", True, (255, 255, 255))
+                            screen.blit(
+                                pauseText,
+                                (
+                                    SCREEN_WIDTH // 2 - pauseText.get_width() // 2,
+                                    SCREEN_HEIGHT // 2 - pauseText.get_height() // 2,
+                                ),
+                            )
+                            for idx, item in enumerate(pauseItems):
+                                prefix = "> " if pauseChoice == idx else ""
+                                color = (0, 255, 200) if pauseChoice == idx else (255, 255, 255)
+                                itemText = hudFont.render(f"{prefix}{item}", True, color)
+                                screen.blit(
+                                    itemText,
+                                    (
+                                        SCREEN_WIDTH // 2 - itemText.get_width() // 2,
+                                        SCREEN_HEIGHT // 2
+                                        + pauseText.get_height() // 2
+                                        + 10
+                                        + idx * 36,
+                                    ),
+                                )
+                            
+                            pygame.display.flip()
+                            for event in pygame.event.get():
+                                if event.type == pygame.QUIT:
+                                    pygame.quit()
+                                    sys.exit()
+                                if (
+                                    event.type == pygame.KEYDOWN
+                                    and event.key == pygame.K_RETURN
+                                ):
+                                    if pauseChoice == 0:
+                                        startTime += pygame.time.get_ticks() - pauseStart
+                                        paused = False
+                                        break
+                                    elif pauseChoice == 1:
+                                        restartSong = True
+                                        paused = False
+                                        break
+                                    elif pauseChoice == 2:
+                                        quitToMenu = True
+                                        paused = False
+                                        break
+                                if event.type == pygame.KEYDOWN and event.key == pygame.K_UP:
+                                    pauseChoice = (pauseChoice - 1) % 3
+                                elif event.type == pygame.KEYDOWN and event.key == pygame.K_DOWN:
+                                    pauseChoice = (pauseChoice + 1) % 3
+
+                            await asyncio.sleep(1 / 60)
                 elif event.type == pygame.KEYUP:
                     if event.key in KEYS:
                         key = KEYS[event.key]
@@ -918,49 +1144,9 @@ async def main():
                                     )
                                     timingText = ""
                                 break
-                    elif event.key == pygame.K_ESCAPE:
-                        # Pause
-                        pauseStart = pygame.time.get_ticks()
-                        for ch in laneChannels:
-                            ch.stop()
-                        bassChannel.stop()
-                        paused = True
-                        while paused:
-                            screen.fill((0, 0, 0))
-                            pauseText = font.render("Paused", True, (255, 255, 255))
-                            screen.blit(
-                                pauseText,
-                                (
-                                    SCREEN_WIDTH // 2 - pauseText.get_width() // 2,
-                                    SCREEN_HEIGHT // 2 - pauseText.get_height() // 2,
-                                ),
-                            )
-                            resumeText = hudFont.render(
-                                "Press Enter to Resume", True, (255, 255, 255)
-                            )
-                            screen.blit(
-                                resumeText,
-                                (
-                                    SCREEN_WIDTH // 2 - resumeText.get_width() // 2,
-                                    SCREEN_HEIGHT // 2
-                                    + pauseText.get_height() // 2
-                                    + 10,
-                                ),
-                            )
-                            pygame.display.flip()
-                            for event in pygame.event.get():
-                                if event.type == pygame.QUIT:
-                                    pygame.quit()
-                                    sys.exit()
-                                if (
-                                    event.type == pygame.KEYDOWN
-                                    and event.key == pygame.K_RETURN
-                                ):
-                                    startTime += pygame.time.get_ticks() - pauseStart
-                                    paused = False
-                                    break
-                            await asyncio.sleep(1 / 60)
-
+                    
+            if quitToMenu or restartSong:
+                break
             # 2. Movement and game logic
             for note in notes:
                 if not note["hit"] and not note["missed"]:
@@ -973,7 +1159,8 @@ async def main():
                                 laneChannels[note["lane"]].play(SONG["holdSounds"][note["lane"]], loops=-1)
                             else:
                                 laneChannels[note["lane"]].play(SONG["laneSounds"][note["lane"]])
-                            score += int(300 * songRate)
+                            multiplier = min(4.0, 1.0 + (combo // 10) * 0.5)
+                            score += int(300 * songRate * multiplier)
                             perfect += 1
                             combo += 1
                             if combo > maxCombo:
@@ -1030,8 +1217,9 @@ async def main():
             progress = min(1.0, max(0.0, currentTime / songDur if songDur > 0 else 0))
             pygame.draw.rect(screen, (40, 40, 40), (0, 0, SCREEN_WIDTH, 20))
             pygame.draw.rect(screen, (0, 255, 200), (0, 0, SCREEN_WIDTH * progress, 20))
+            multiplier = min(4.0, 1.0 + (combo // 10) * 0.5)
             scoreText = hudFont.render(
-                f"Score: {score} Perfect: {perfect} Good: {good} Missed: {missed} Combo: {combo}",
+                f"Score: {score} Perfect: {perfect} Good: {good} Missed: {missed} Combo: {combo} ({multiplier:.1f}x) HP: {int(hp)}%",
                 True,
                 (255, 255, 255),
             )
@@ -1158,65 +1346,66 @@ async def main():
                         setSetting(f"bestBadge_{slug}", clearBadge)
                 break
 
-        endScreen = True
-        while endScreen:
-            screen.fill((0, 0, 0))
-            endText = font.render("Game Over", True, (255, 255, 255))
-            screen.blit(
-                endText,
-                (
-                    SCREEN_WIDTH // 2 - endText.get_width() // 2,
-                    SCREEN_HEIGHT // 2 - endText.get_height() // 2,
-                ),
-            )
-            badgeSuffix = f" [{clearBadge}]" if clearBadge else ""
-            gradeText = hudFont.render(f"Grade: {grade}{badgeSuffix}", True, (255, 255, 255))
-            screen.blit(
-                gradeText,
-                (
-                    SCREEN_WIDTH // 2 - gradeText.get_width() // 2,
-                    SCREEN_HEIGHT // 2 + endText.get_height() // 2 + 10,
-                ),
-            )
-            summaryText = hudFont.render(
-                f"Perfect: {perfect} Good: {good} Missed: {missed} Combo: {combo} Max Combo: {maxCombo} Score: {score}",
-                True,
-                (255, 255, 255),
-            )
-            screen.blit(
-                summaryText,
-                (
-                    SCREEN_WIDTH // 2 - summaryText.get_width() // 2,
-                    SCREEN_HEIGHT // 2
-                    + endText.get_height() // 2
-                    + gradeText.get_height()
-                    + 10,
-                ),
-            )
-            restartText = hudFont.render(
-                "Press Enter to Restart", True, (255, 255, 255)
-            )
-            screen.blit(
-                restartText,
-                (
-                    SCREEN_WIDTH // 2 - restartText.get_width() // 2,
-                    SCREEN_HEIGHT // 2
-                    + endText.get_height() // 2
-                    + summaryText.get_height()
-                    + gradeText.get_height()
-                    + 20,
-                ),
-            )
+        if not quitToMenu and not restartSong:
+            endScreen = True
+            while endScreen:
+                screen.fill((0, 0, 0))
+                endText = font.render("Game Over", True, (255, 255, 255))
+                screen.blit(
+                    endText,
+                    (
+                        SCREEN_WIDTH // 2 - endText.get_width() // 2,
+                        SCREEN_HEIGHT // 2 - endText.get_height() // 2,
+                    ),
+                )
+                badgeSuffix = f" [{clearBadge}]" if clearBadge else ""
+                gradeText = hudFont.render(f"Grade: {grade}{badgeSuffix}", True, (255, 255, 255))
+                screen.blit(
+                    gradeText,
+                    (
+                        SCREEN_WIDTH // 2 - gradeText.get_width() // 2,
+                        SCREEN_HEIGHT // 2 + endText.get_height() // 2 + 10,
+                    ),
+                )
+                summaryText = hudFont.render(
+                    f"Perfect: {perfect} Good: {good} Missed: {missed} Combo: {combo} Max Combo: {maxCombo} Score: {score}",
+                    True,
+                    (255, 255, 255),
+                )
+                screen.blit(
+                    summaryText,
+                    (
+                        SCREEN_WIDTH // 2 - summaryText.get_width() // 2,
+                        SCREEN_HEIGHT // 2
+                        + endText.get_height() // 2
+                        + gradeText.get_height()
+                        + 10,
+                    ),
+                )
+                restartText = hudFont.render(
+                    "Press Enter to Restart", True, (255, 255, 255)
+                )
+                screen.blit(
+                    restartText,
+                    (
+                        SCREEN_WIDTH // 2 - restartText.get_width() // 2,
+                        SCREEN_HEIGHT // 2
+                        + endText.get_height() // 2
+                        + summaryText.get_height()
+                        + gradeText.get_height()
+                        + 20,
+                    ),
+                )
 
-            pygame.display.flip()
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    pygame.quit()
-                    sys.exit()
-                if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
-                    endScreen = False
-                    break
-            await asyncio.sleep(1 / 60)
+                pygame.display.flip()
+                for event in pygame.event.get():
+                    if event.type == pygame.QUIT:
+                        pygame.quit()
+                        sys.exit()
+                    if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
+                        endScreen = False
+                        break
+                await asyncio.sleep(1 / 60)
 
 
 asyncio.run(main())
