@@ -735,7 +735,7 @@ async def main():
                         SCROLL_SPEED = min(1.0, round(SCROLL_SPEED + 0.05, 2))
                     elif (
                         event.key == pygame.K_RIGHT or event.key == pygame.K_LEFT
-                    ) and selectedSetting == 2 and not event.repeat:
+                    ) and selectedSetting == 2:
                         autoplay = not autoplay
                     elif event.key == pygame.K_LEFT and selectedSetting == 3:
                         offsetMs = max(-500, ((offsetMs - 1) // 10) * 10)
@@ -866,7 +866,7 @@ async def main():
                                         laneChannels[key].play(SONG["laneSounds"][key])
                                     if scoreTime <= PERFECT_HIT_WINDOW:
                                         perfect += 1
-                                        score += 300
+                                        score += int(300 * songRate)
                                         judgment, judgmentColor, judgmentTime = (
                                             "PERFECT!",
                                             (0, 255, 200),
@@ -875,7 +875,7 @@ async def main():
                                         hp = min(100.0, hp + 2.5)
                                     else:
                                         good += 1
-                                        score += 100
+                                        score += int(100 * songRate)
                                         judgment, judgmentColor, judgmentTime = (
                                             "GOOD",
                                             (100, 255, 100),
@@ -971,7 +971,7 @@ async def main():
                                 laneChannels[note["lane"]].play(SONG["holdSounds"][note["lane"]], loops=-1)
                             else:
                                 laneChannels[note["lane"]].play(SONG["laneSounds"][note["lane"]])
-                            score += 300
+                            score += int(300 * songRate)
                             perfect += 1
                             combo += 1
                             if combo > maxCombo:
@@ -994,12 +994,12 @@ async def main():
                         )
                         timingText = ""
                 elif note["holding"]:
-                    score += 5
+                    score += int(round(5 * (songRate ** 2)))
                     laneFeedback[note["lane"]] = currentTime
                     if currentTime > note["endTime"]:
                         note["holding"] = False
                         laneChannels[note["lane"]].stop()
-                        score += 200
+                        score += int(200 * songRate)
                         judgment, judgmentColor, judgmentTime = (
                             "HELD!",
                             (0, 255, 200),
