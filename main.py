@@ -757,7 +757,9 @@ async def main():
             slug = f"{songTitle.replace(' ', '_')}_{songRate:.2f}"
             bestScore = int(getSetting(f"bestScore_{slug}") or 0)
             bestGrade = getSetting(f"bestGrade_{slug}") or "N/A"
-            bestLabel = f" [Best: {bestScore} ({bestGrade})]" if bestScore > 0 else ""
+            bestBadge = getSetting(f"bestBadge_{slug}") or ""
+            badgeTag = f" [{bestBadge}]" if bestBadge else ""
+            bestLabel = f" [Best: {bestScore} ({bestGrade}){badgeTag}]" if bestScore > 0 else ""
             menuItems = [
                 (f"Selected Song: {songTitle}{bestLabel}", (255, 255, 255)),
                 (f"Scroll Speed: {'0.25(Default)' if SCROLL_SPEED == 0.25 else f'{SCROLL_SPEED:.2f}'}", (255, 255, 255)),
@@ -1021,6 +1023,7 @@ async def main():
                     ch.stop()
                 bassChannel.stop()
                 grade = "F"
+                clearBadge = ""
                 break
             # 3. Rendering
             screen.fill((0, 0, 0))
@@ -1032,10 +1035,17 @@ async def main():
                 True,
                 (255, 255, 255),
             )
+            keysPressed = pygame.key.get_pressed()
             for i in range(NUM_LANES):
                 laneX = LANE_WIDTH * i
                 if currentTime - laneFeedback[i] < 100:
                     screen.blit(laneGlowSurfs[i], (laneX, 0))
+                if keysPressed[LANE_CONFIG[i]["key"]]:
+                    pygame.draw.rect(
+                        screen,
+                        LANE_CONFIG[i]["color"],
+                        (laneX + 8, yHitValue - 10, LANE_WIDTH - 16, 20),
+                    )
                 pygame.draw.rect(
                     screen,
                     LANE_CONFIG[i]["color"],
@@ -1130,6 +1140,7 @@ async def main():
                     grade = "C"
                 else:
                     grade = "D"
+                clearBadge = "AP" if (missed == 0 and good == 0 and totalNotes > 0) else ("FC" if missed == 0 and totalNotes > 0 else "")
                 if not autoplay:
                     slug = f"{SONG['title'].replace(' ', '_')}_{songRate:.2f}"
                     bestKey = f"bestScore_{slug}"
@@ -1137,6 +1148,14 @@ async def main():
                     if score > prevBest:
                         setSetting(bestKey, score)
                         setSetting(f"bestGrade_{slug}", grade)
+                    badgeRank = {
+                        "": 0,
+                        "FC": 1,
+                        "AP": 2,
+                    }
+                    prevBadge = getSetting(f"bestBadge_{slug}") or ""
+                    if badgeRank[clearBadge] > badgeRank[prevBadge]:
+                        setSetting(f"bestBadge_{slug}", clearBadge)
                 break
 
         endScreen = True
@@ -1150,7 +1169,8 @@ async def main():
                     SCREEN_HEIGHT // 2 - endText.get_height() // 2,
                 ),
             )
-            gradeText = hudFont.render(f"Grade: {grade}", True, (255, 255, 255))
+            badgeSuffix = f" [{clearBadge}]" if clearBadge else ""
+            gradeText = hudFont.render(f"Grade: {grade}{badgeSuffix}", True, (255, 255, 255))
             screen.blit(
                 gradeText,
                 (
