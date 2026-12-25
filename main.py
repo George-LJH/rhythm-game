@@ -604,6 +604,7 @@ async def main():
     selectedSong = 0
     selectedSetting = 0
     autoplay = False
+    songRate = 1.0
     offsetMs = int(getSetting("offsetMs") or 0)
 
     while True:
@@ -624,6 +625,7 @@ async def main():
         combo = 0
         score = 0
         maxCombo = 0
+        hp = 50.0
         laneFeedback = [-1000] * NUM_LANES
         judgment = ""
         timingText = ""
@@ -638,6 +640,7 @@ async def main():
         #     (100, 255, 140),
         #     (255, 220, 80),
         # ]
+        pygame.key.set_repeat(360, 65)
         while waiting:
             screen.fill((0, 0, 0))
             title = font.render("Rhythm Game", True, (255, 255, 255))
@@ -662,7 +665,7 @@ async def main():
                     pygame.quit()
                     sys.exit()
                 if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
-                    if selectedSetting == 4:
+                    if selectedSetting == 5:
                         calStart = pygame.time.get_ticks()
                         nextClick = 500
                         diffs = []
@@ -732,7 +735,7 @@ async def main():
                         SCROLL_SPEED = min(1.0, round(SCROLL_SPEED + 0.05, 2))
                     elif (
                         event.key == pygame.K_RIGHT or event.key == pygame.K_LEFT
-                    ) and selectedSetting == 2:
+                    ) and selectedSetting == 2 and not event.repeat:
                         autoplay = not autoplay
                     elif event.key == pygame.K_LEFT and selectedSetting == 3:
                         offsetMs = max(-500, ((offsetMs - 1) // 10) * 10)
@@ -740,119 +743,42 @@ async def main():
                     elif event.key == pygame.K_RIGHT and selectedSetting == 3:
                         offsetMs = min(500, ((offsetMs // 10) + 1) * 10)
                         setSetting("offsetMs", offsetMs)
+                    elif event.key == pygame.K_LEFT and selectedSetting == 4:
+                        songRate = round(max(0.5, songRate - 0.05), 2)
+                    elif event.key == pygame.K_RIGHT and selectedSetting == 4:
+                        songRate = round(min(2.0, songRate + 0.05), 2)
 
                     elif event.key == pygame.K_UP:
-                        selectedSetting = (selectedSetting - 1) % 5
+                        selectedSetting = (selectedSetting - 1) % 6
                     elif event.key == pygame.K_DOWN:
-                        selectedSetting = (selectedSetting + 1) % 5
+                        selectedSetting = (selectedSetting + 1) % 6
 
             songTitle = SONGS[selectedSong]["title"]
-            slug = songTitle.replace(" ", "_")
+            slug = f"{songTitle.replace(' ', '_')}_{songRate:.2f}"
             bestScore = int(getSetting(f"bestScore_{slug}") or 0)
             bestGrade = getSetting(f"bestGrade_{slug}") or "N/A"
             bestLabel = f" [Best: {bestScore} ({bestGrade})]" if bestScore > 0 else ""
-            songText = hudFont.render(
-                f"Selected Song: {songTitle}{bestLabel}", True, (255, 255, 255)
-            )
-            scrollSpeedText = hudFont.render(
-                f"Scroll Speed: {'0.25(Default)' if SCROLL_SPEED == 0.25 else f'{SCROLL_SPEED:.2f}'}",
-                True,
-                (255, 255, 255),
-            )
-            autoplayText = hudFont.render(
-                f"Autoplay: {'ON' if autoplay else 'OFF'}", True, (255, 255, 255)
-            )
-            offsetText = hudFont.render(f"Offset: {offsetMs} ms", True, (255, 255, 255))
-            calibrateText = hudFont.render(
-                f"Auto-Calibrate Offset (Press Enter)", True, (0, 255, 200)
-            )
-            if selectedSetting == 0:
-                songText = hudFont.render(
-                    f"> Selected Song: {songTitle}{bestLabel}", True, (255, 255, 255)
-                )
-            elif selectedSetting == 1:
-                scrollSpeedText = hudFont.render(
-                    f"> Scroll Speed: {'0.25(Default)' if SCROLL_SPEED == 0.25 else f'{SCROLL_SPEED:.2f}'}",
-                    True,
-                    (255, 255, 255),
-                )
-            elif selectedSetting == 2:
-                autoplayText = hudFont.render(
-                    f"> Autoplay: {'ON' if autoplay else 'OFF'}", True, (255, 255, 255)
-                )
-            elif selectedSetting == 3:
-                offsetText = hudFont.render(
-                    f"> Offset: {offsetMs} ms", True, (255, 255, 255)
-                )
-            elif selectedSetting == 4:
-                calibrateText = hudFont.render(
-                    f"> Auto-Calibrate Offset (Press Enter)", True, (0, 255, 200)
-                )
-            screen.blit(
-                songText,
-                (
-                    SCREEN_WIDTH // 2 - songText.get_width() // 2,
-                    SCREEN_HEIGHT // 2
-                    + title.get_height() // 2
-                    + startText.get_height()
-                    + 10,
-                ),
-            )
-            screen.blit(
-                scrollSpeedText,
-                (
-                    SCREEN_WIDTH // 2 - scrollSpeedText.get_width() // 2,
-                    SCREEN_HEIGHT // 2
-                    + title.get_height() // 2
-                    + startText.get_height()
-                    + songText.get_height()
-                    + 10,
-                ),
-            )
-            screen.blit(
-                autoplayText,
-                (
-                    SCREEN_WIDTH // 2 - autoplayText.get_width() // 2,
-                    SCREEN_HEIGHT // 2
-                    + title.get_height() // 2
-                    + startText.get_height()
-                    + songText.get_height()
-                    + scrollSpeedText.get_height()
-                    + 10,
-                ),
-            )
-            screen.blit(
-                offsetText,
-                (
-                    SCREEN_WIDTH // 2 - offsetText.get_width() // 2,
-                    SCREEN_HEIGHT // 2
-                    + title.get_height() // 2
-                    + startText.get_height()
-                    + songText.get_height()
-                    + scrollSpeedText.get_height()
-                    + autoplayText.get_height()
-                    + 10,
-                ),
-            )
-            screen.blit(
-                calibrateText,
-                (
-                    SCREEN_WIDTH // 2 - calibrateText.get_width() // 2,
-                    SCREEN_HEIGHT // 2
-                    + title.get_height() // 2
-                    + startText.get_height()
-                    + songText.get_height()
-                    + scrollSpeedText.get_height()
-                    + autoplayText.get_height()
-                    + offsetText.get_height()
-                    + 10,
-                ),
-            )
+            menuItems = [
+                (f"Selected Song: {songTitle}{bestLabel}", (255, 255, 255)),
+                (f"Scroll Speed: {'0.25(Default)' if SCROLL_SPEED == 0.25 else f'{SCROLL_SPEED:.2f}'}", (255, 255, 255)),
+                (f"Autoplay: {'ON' if autoplay else 'OFF'}", (255, 255, 255)),
+                (f"Offset: {offsetMs} ms", (255, 255, 255)),
+                (f"Song Speed: {songRate:.2f}x", (255, 255, 255)),
+                ("Auto-Calibrate Offset (Press Enter)", (0, 255, 200)),
+            ]
+
+            baseY = SCREEN_HEIGHT // 2 + title.get_height() // 2 + startText.get_height() + 10
+            for idx, (label, color) in enumerate(menuItems):
+                prefix = "> " if selectedSetting == idx else ""
+                surf = hudFont.render(f"{prefix}{label}", True, color)
+                screen.blit(surf, (SCREEN_WIDTH // 2 - surf.get_width() // 2, baseY + idx * 34))
+
             pygame.display.flip()
 
             await asyncio.sleep(1 / 60)
+        pygame.key.set_repeat(0)
         SONG = SONGS[selectedSong]
-        msPerBeat = 60000 / SONG["bpm"]
+        msPerBeat = 60000 / (SONG["bpm"] * songRate)
         notes = [
             {
                 "time": 2000 + offsetMs + beat * msPerBeat,
@@ -880,7 +806,7 @@ async def main():
         startTime = pygame.time.get_ticks()
         nextBeatMs = 2000.0 + offsetMs
         beatCount = 0
-        beatIntervalsMs = 60000 / SONG["bpm"]
+        beatIntervalsMs = msPerBeat
         laneLabels = [
             font.render(lane["label"], True, (255, 255, 255)) for lane in LANE_CONFIG
         ]
@@ -946,6 +872,7 @@ async def main():
                                             (0, 255, 200),
                                             currentTime,
                                         )
+                                        hp = min(100.0, hp + 2.5)
                                     else:
                                         good += 1
                                         score += 100
@@ -954,6 +881,7 @@ async def main():
                                             (100, 255, 100),
                                             currentTime,
                                         )
+                                        hp = min(100.0, hp + 1.0)
                                     combo += 1
                                     if combo > maxCombo:
                                         maxCombo = combo
@@ -979,6 +907,7 @@ async def main():
                                 laneChannels[key].stop()
                                 if currentTime < note["endTime"] - GOOD_HIT_WINDOW:
                                     missed += 1
+                                    hp = max(0.0, hp - 8.0)
                                     combo = 0
                                     judgment, judgmentColor, judgmentTime = (
                                         "MISS",
@@ -1056,6 +985,7 @@ async def main():
                     if currentTime - note["time"] > GOOD_HIT_WINDOW:
                         note["missed"] = True
                         missed += 1
+                        hp = max(0.0, hp - 8.0)
                         combo = 0
                         judgment, judgmentColor, judgmentTime = (
                             "MISS",
@@ -1086,7 +1016,12 @@ async def main():
                 )
                 beatCount += 1
                 nextBeatMs += beatIntervalsMs
-
+            if hp <= 0 and not autoplay:
+                for ch in laneChannels:
+                    ch.stop()
+                bassChannel.stop()
+                grade = "F"
+                break
             # 3. Rendering
             screen.fill((0, 0, 0))
             progress = min(1.0, max(0.0, currentTime / songDur if songDur > 0 else 0))
@@ -1118,6 +1053,9 @@ async def main():
 
             screen.blit(fontSurf, (0, SCREEN_HEIGHT - 110))
             screen.blit(scoreText, (SCREEN_WIDTH // 2 - scoreText.get_width() // 2, 26))
+            hpColor = (0, 255, 200) if hp > 50 else ((255, 200, 60) if hp > 25 else (255, 70, 70))
+            pygame.draw.rect(screen, (40, 40, 40), (20, 62, 220, 14))
+            pygame.draw.rect(screen, hpColor, (20, 62, int(2.2 * hp), 14))
             for i, x in enumerate(xDividers, start=1):
                 color = (0, 255, 200) if i == 4 else (90, 90, 90)
                 width = 4 if i == 4 else 1
@@ -1180,7 +1118,7 @@ async def main():
             if currentTime > songDur:
                 totalNotes = len(notes)
                 accuracy = (
-                    ((perfect + good) / totalNotes * 100) if totalNotes > 0 else 100.0
+                    ((perfect * 1.0 + good * 0.5) / totalNotes * 100) if totalNotes > 0 else 100.0
                 )
                 if accuracy >= 95:
                     grade = "S"
@@ -1193,7 +1131,7 @@ async def main():
                 else:
                     grade = "D"
                 if not autoplay:
-                    slug = SONG["title"].replace(" ", "_")
+                    slug = f"{SONG['title'].replace(' ', '_')}_{songRate:.2f}"
                     bestKey = f"bestScore_{slug}"
                     prevBest = int(getSetting(bestKey) or 0)
                     if score > prevBest:
