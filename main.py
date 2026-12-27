@@ -723,114 +723,8 @@ async def main():
                                     setSetting("offsetMs", offsetMs)
                                 calibrating = False
                             await asyncio.sleep(1 / 60)
+                    
                     elif selectedSetting == 6:
-                        pygame.key.set_repeat(0)
-                        recStart = pygame.time.get_ticks()
-                        nextBeat = 0
-                        recordedNotes = []
-                        recording = True
-                        instruments = ["piano", "guitar", "chiptune", "flute", "organ"]
-                        instIdx = 0
-                        recShort, recLong = makeSongSounds(defaultFreqs, instrument=instruments[instIdx])
-                        while recording:
-                            recTime = pygame.time.get_ticks() - recStart
-                            if recTime >= nextBeat:
-                                hitSound.play()
-                                nextBeat += 500
-                            screen.fill((0, 0, 0))
-                            rTitle = font.render(
-                                f"Recording ({instruments[instIdx].upper()})", True, (255, 200, 80)
-                            )
-                            rSub = hudFont.render(
-                                f"Notes: {len(recordedNotes)} | TAB: Instrument | ESC: Save",
-                                True,
-                                (255, 200, 80)
-                            )
-                            screen.blit(rTitle, (SCREEN_WIDTH // 2 - rTitle.get_width() // 2, SCREEN_HEIGHT // 2 - rTitle.get_height() // 2))
-                            screen.blit(rSub, (SCREEN_WIDTH // 2 - rSub.get_width() // 2, SCREEN_HEIGHT // 2 + rTitle.get_height() // 2 + 50))
-                            pygame.display.flip()
-                            for revent in pygame.event.get():
-                                if revent.type == pygame.QUIT:
-                                    pygame.quit()
-                                    sys.exit()
-                                if revent.type == pygame.KEYDOWN:
-                                    if revent.key == pygame.K_TAB:
-                                        instIdx = (instIdx + 1) % len(instruments)
-                                        recShort, recLong = makeSongSounds(defaultFreqs, instrument=instruments[instIdx])
-                                    elif revent.key in KEYS:
-                                        lane = KEYS[revent.key]
-                                        laneChannels[lane].play(recShort[lane])
-                                        beat = round((recTime / 500) * 4) / 4
-                                        recordedNotes.append((beat, lane, 0))
-                                    elif revent.key == pygame.K_ESCAPE:
-                                        if recordedNotes:
-                                            customTitle = ""
-                                            naming = True
-                                            while naming:
-                                                screen.fill((0, 0, 0))
-                                                nTitle = font.render(
-                                                    "Name Your Song:", True, (255, 255, 255)
-                                                )
-                                                nInput = hudFont.render(
-                                                    f"{customTitle}_",
-                                                    True,
-                                                    (0, 255, 200)
-                                                )
-                                                screen.blit(nTitle, (SCREEN_WIDTH // 2 - nTitle.get_width() // 2, SCREEN_HEIGHT // 2 - 50))
-                                                screen.blit(nInput, (SCREEN_WIDTH // 2 - nInput.get_width() // 2, SCREEN_HEIGHT // 2 + 20))
-                                                pygame.display.flip()
-                                                for nevent in pygame.event.get():
-                                                    if nevent.type == pygame.QUIT:
-                                                        pygame.quit()
-                                                        sys.exit()
-                                                    if nevent.type == pygame.KEYDOWN:
-                                                        if nevent.key == pygame.K_ESCAPE:
-                                                            naming = False
-                                                        elif nevent.key == pygame.K_RETURN:
-                                                            naming = False
-                                                            SONGS.append(
-                                                                {
-                                                                    "title": customTitle or f"Custom Song {len(SONGS) + 1}",
-                                                                    "bpm": 120,
-                                                                    "notes": recordedNotes,
-                                                                    "laneSounds": recShort,
-                                                                    "holdSounds": recLong,
-                                                                    "bassNotes": defaultBass,
-                                                                    "beatsPerBass": 1,
-                                                                    "custom": True,
-                                                                }
-                                                            )
-                                                            selectedSong = len(SONGS) - 1
-                                                            savedSongs.append({
-                                                                "title": customTitle or f"Custom Song {len(SONGS)}",
-                                                                "bpm": 120,
-                                                                "notes": recordedNotes,
-                                                                "instrument": instruments[instIdx],
-                                                            })
-                                                            setSetting("customSongs", json.dumps(savedSongs))
-                                                        elif nevent.key == pygame.K_BACKSPACE:
-                                                            customTitle = customTitle[:-1]
-                                                        else:
-                                                            char = nevent.unicode
-                                                            if char.isprintable():
-                                                                customTitle += char
-                                                await asyncio.sleep(1 / 60)
-                                            
-                                            selectedSong = len(SONGS) - 1
-                                            exportText = json.dumps({
-                                                "title": customTitle or f"Custom Song {len(SONGS)}",
-                                                "bpm": 120,
-                                                "notes": recordedNotes,
-                                                "instrument": instruments[instIdx],
-                                            })
-                                            window.navigator.clipboard.writeText(exportText)
-
-
-                                        recording = False
-                        
-                            await asyncio.sleep(1 / 60)
-                        pygame.key.set_repeat(360, 65)
-                    elif selectedSetting == 7:
                         raw = window.prompt("Paste your song data here:")
                         if raw:
                             try:
@@ -858,7 +752,7 @@ async def main():
                                 hitSound.play()
                             except Exception as e:
                                 window.alert(f"Failed to import song: {e}")
-                    elif selectedSetting == 8:
+                    elif selectedSetting == 7:
                         editing = True
                         scrollBeat = 0.0
                         leftMargin = 70
@@ -872,6 +766,9 @@ async def main():
                         playStart = 0
                         editorBpm = 120
                         # editor Notes format: (beat, lane, 0)
+                        instruments = ["piano", "guitar", "chiptune", "flute", "organ"]
+                        instIdx = 0
+                        soundShort, soundLong = makeSongSounds(defaultFreqs, instrument=instruments[instIdx])
                         while editing:
                             visibleBeats = int((SCREEN_WIDTH - leftMargin) / beatWidth) + 2
                             screen.fill((15, 15, 20))
@@ -884,7 +781,8 @@ async def main():
                                 pygame.draw.line(screen, (32, 35, 45), (bx + beatWidth // 2, topMargin), (bx + beatWidth // 2, gridBottom), 1)
 
 
-                            eTitle = font.render("Song Editor", True, (255, 120, 220))
+
+                            eTitle = font.render(f"Song Editor - {instruments[instIdx]}", True, (255, 120, 220))
                             eSub = hudFont.render(
                                 "ENTER: Save | Left and Right: Move | B: Set BPM | Space: Play | ESC: Exit", True, (200, 200, 200)
                             )
@@ -903,7 +801,7 @@ async def main():
                                 currBeat = (pygame.time.get_ticks() - playStart) / (60000 / editorBpm)
                                 for beat, lane, hold in editorNotes:
                                     if prevBeat < beat <= currBeat:
-                                        laneChannels[lane].play(defaultShort[lane])
+                                        laneChannels[lane].play(soundShort[lane])
                                 prevBeat = currBeat
                                 px = leftMargin + (currBeat - scrollBeat) * beatWidth
                                 if px >= leftMargin:
@@ -967,6 +865,9 @@ async def main():
                                                         if char.isdigit():
                                                             bpmText += char
                                             await asyncio.sleep(1 / 60)
+                                    elif eevent.key == pygame.K_TAB:
+                                        instIdx = (instIdx + 1) % len(instruments)
+                                        soundShort, soundLong = makeSongSounds(defaultFreqs, instrument=instruments[instIdx])
                                     elif eevent.key == pygame.K_ESCAPE:
                                         editing = False
                                     elif eevent.key == pygame.K_RIGHT:
@@ -1026,8 +927,9 @@ async def main():
                                                                     "title": title or f"Custom Song {len(SONGS) + 1}",
                                                                     "bpm": editorBpm,
                                                                     "notes": notes,
-                                                                    "laneSounds": defaultShort,
-                                                                    "holdSounds": defaultLong,
+                                                                    "laneSounds": soundShort,
+                                                                    "holdSounds": soundLong,
+                                                                    "instrument": instruments[instIdx],
                                                                     "bassNotes": defaultBass,
                                                                     "beatsPerBass": 1,
                                                                     "custom": True,
@@ -1037,8 +939,10 @@ async def main():
                                                                     "title": title or f"Custom Song {len(SONGS)}",
                                                                     "bpm": editorBpm,
                                                                     "notes": notes,
+                                                                    "instrument": instruments[instIdx],
                                                                 })
                                                                 setSetting("customSongs", json.dumps(savedSongs))
+                                                                window.navigator.clipboard.writeText(json.dumps(savedSongs[-1]))
                                                                 editing = False
                                                         elif step == "bpm":
                                                             if nevent.key == pygame.K_BACKSPACE:
@@ -1077,7 +981,7 @@ async def main():
                                             editorNotes.remove((beat, lane, 0))
                                         else:
                                             editorNotes.append((beat, lane, 0))
-                                            laneChannels[lane].play(defaultShort[lane])
+                                            laneChannels[lane].play(soundShort[lane])
                                         
                             await asyncio.sleep(1 / 60)
                     else:
@@ -1109,9 +1013,9 @@ async def main():
                         songRate = round(min(2.0, songRate + 0.05), 2)
 
                     elif event.key == pygame.K_UP:
-                        selectedSetting = (selectedSetting - 1) % 9
+                        selectedSetting = (selectedSetting - 1) % len(menuItems)
                     elif event.key == pygame.K_DOWN:
-                        selectedSetting = (selectedSetting + 1) % 9
+                        selectedSetting = (selectedSetting + 1) % len(menuItems)
                     elif event.key in (pygame.K_DELETE, pygame.K_BACKSPACE):
                         if SONGS[selectedSong].get("custom"):
                             numBuiltIn = len(SONGS) - len(savedSongs)
@@ -1135,7 +1039,6 @@ async def main():
                 (f"Offset: {offsetMs} ms", (255, 255, 255)),
                 (f"Song Speed: {songRate:.2f}x", (255, 255, 255)),
                 ("Auto-Calibrate Offset (Press Enter)", (0, 255, 200)),
-                ("Record Custom Songs (Press Enter)", (255, 200, 80)),
                 ("Import Song (Press Enter)", (120, 200, 255)),
                 ("Song Editor (Press Enter)", (255, 120, 220)),
             ]
