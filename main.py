@@ -593,7 +593,7 @@ async def main():
     ]
     savedSongs = json.loads(getSetting("customSongs") or "[]")
     for s in savedSongs:
-        sShort, sLong = makeSongSounds(defaultFreqs, instrument=s.get("instrument", "piano"))
+        sShort, sLong = makeSongSounds(s.get("freqs", defaultFreqs), instrument=s.get("instrument", "piano"))
         SONGS.append({
             "title": s["title"],
             "bpm": s["bpm"],
@@ -617,6 +617,11 @@ async def main():
     ]
     NUM_LANES = len(LANE_CONFIG)
     KEYS = {lane["key"]: i for i, lane in enumerate(LANE_CONFIG)}
+    NOTES_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+    def midiToFreq(midi):
+        return round(440.0 * (2 ** ((midi - 69) / 12)), 2)
+    def midiToName(midi):
+        return f"{NOTES_NAMES[midi % 12]}{(midi // 12) - 1}"
     selectedSong = 0
     selectedSetting = 0
     autoplay = False
@@ -732,7 +737,7 @@ async def main():
                         if raw:
                             try:
                                 data = json.loads(raw)
-                                sShort, sLong = makeSongSounds(defaultFreqs, instrument=data.get("instrument", "piano"))
+                                sShort, sLong = makeSongSounds(data.get("freqs", defaultFreqs), instrument=data.get("instrument", "piano"))
                                 newSong = {
                                     "title": str(data.get("title", f"Imported {len(SONGS) + 1}")),
                                     "bpm": int(data.get("bpm", 120)),
@@ -748,6 +753,7 @@ async def main():
                                     "title": newSong["title"],
                                     "bpm": newSong["bpm"],
                                     "notes": newSong["notes"],
+                                    "freqs": data.get("freqs", defaultFreqs),
                                     "instrument": data.get("instrument", "piano"),
                                 })
                                 setSetting("customSongs", json.dumps(savedSongs))
@@ -758,7 +764,7 @@ async def main():
                     elif selectedSetting == 7:
                         editing = True
                         scrollBeat = 0.0
-                        leftMargin = 70
+                        leftMargin = 105
                         topMargin = 60
                         bottomBar = 90
                         gridBottom = SCREEN_HEIGHT - bottomBar
@@ -769,10 +775,13 @@ async def main():
                         isPlaying = False
                         playStart = 0
                         editorBpm = 120
+                        editorMidis = [60, 62, 64, 65, 67, 69, 71, 72]
                         # editor Notes format: (beat, lane, 0)
                         instruments = ["piano", "guitar", "chiptune", "flute", "organ"]
                         instIdx = 0
                         soundShort, soundLong = INSTRUMENT_SOUNDS[instruments[instIdx]]
+                        soundShort = list(soundShort)
+                        soundLong = list(soundLong)
                         while editing:
                             visibleBeats = int((SCREEN_WIDTH - leftMargin) / beatWidth) + 2
                             screen.fill((15, 15, 20))
@@ -826,7 +835,8 @@ async def main():
                                 pygame.draw.line(screen, (45, 50, 65), (leftMargin, ry), (SCREEN_WIDTH, ry), 2)
                                 if row < NUM_LANES:
                                     landIdx = (NUM_LANES - 1) - row
-                                    lbl = hudFont.render(LANE_CONFIG[landIdx]["label"], True, LANE_CONFIG[landIdx]["color"])
+                                    noteName = midiToName(editorMidis[landIdx])
+                                    lbl = hudFont.render(f"{LANE_CONFIG[landIdx]['label']} {noteName}", True, LANE_CONFIG[landIdx]["color"])
                                     screen.blit(lbl, (leftMargin // 2 - lbl.get_width() // 2, ry + rowHeight // 2 - lbl.get_height() // 2))
                             for beat, lane, hold in editorNotes:
                                 nx = leftMargin + (beat - scrollBeat) * beatWidth
@@ -885,7 +895,8 @@ async def main():
                                             await asyncio.sleep(1 / 60)
                                     elif eevent.key == pygame.K_TAB:
                                         instIdx = (instIdx + 1) % len(instruments)
-                                        soundShort, soundLong = INSTRUMENT_SOUNDS[instruments[instIdx]]
+                                        customFreqs = [midiToFreq(m) for m in editorMidis]
+                                        soundShort, soundLong = makeSongSounds(customFreqs, instrument=instruments[instIdx])
                                     elif eevent.key == pygame.K_ESCAPE:
                                         editing = False
                                         for ch in laneChannels:
@@ -960,6 +971,7 @@ async def main():
                                                                     "bpm": editorBpm,
                                                                     "notes": notes,
                                                                     "instrument": instruments[instIdx],
+                                                                    "freqs": [midiToFreq(m) for m in editorMidis],
                                                                 })
                                                                 setSetting("customSongs", json.dumps(savedSongs))
                                                                 window.navigator.clipboard.writeText(json.dumps(savedSongs[-1]))
@@ -992,6 +1004,19 @@ async def main():
                                         else:
                                             for ch in laneChannels:
                                                 ch.stop()
+                                    elif eevent.key in (pygame.K_UP, pygame.K_DOWN, pygame.K_w, pygame.K_s):
+                                        mx, my = pygame.mouse.get_pos()
+                                        if mx < leftMargin and topMargin <= my < topMargin + NUM_LANES * rowHeight:
+                                            hoveredRow = (my - topMargin) // rowHeight
+                                            lane = (NUM_LANES - 1) - hoveredRow
+                                            delta = 1 if eevent.key in (pygame.K_UP, pygame.K_w) else -1
+                                            editorMidis[lane] = max(36, min(96, editorMidis[lane] + delta))
+                                            newFreq = midiToFreq(editorMidis[lane])
+                                            soundShort[lane] = createPianoNote(newFreq, instrument=instruments[instIdx])
+                                            soundLong[lane] = createPianoNote(newFreq, instrument=instruments[instIdx], sustain=True)
+                                            laneChannels[lane].play(soundShort[lane])
+                                        
+                                            
 
                                 
                                 if eevent.type == pygame.MOUSEBUTTONDOWN and eevent.button == 1:
@@ -1018,6 +1043,16 @@ async def main():
                                         editorNotes.append((startBeat, lane, newHold))
                                 elif eevent.type == pygame.MOUSEBUTTONUP and eevent.button == 1:
                                     draggingNote = None
+                                elif eevent.type == pygame.MOUSEWHEEL:
+                                    mx, my = pygame.mouse.get_pos()
+                                    if mx < leftMargin and topMargin <= my < topMargin + NUM_LANES * rowHeight:
+                                        hoveredRow = (my - topMargin) // rowHeight
+                                        lane = (NUM_LANES - 1) - hoveredRow
+                                        editorMidis[lane] = max(36, min(96, editorMidis[lane] + eevent.y))
+                                        newFreq = midiToFreq(editorMidis[lane])
+                                        soundShort[lane] = createPianoNote(newFreq, instrument=instruments[instIdx])
+                                        soundLong[lane] = createPianoNote(newFreq, instrument=instruments[instIdx], sustain=True)
+                                        laneChannels[lane].play(soundShort[lane])
 
                                         
                             await asyncio.sleep(1 / 60)
