@@ -745,7 +745,7 @@ async def main():
                                     "laneSounds": sShort,
                                     "holdSounds": sLong,
                                     "bassNotes": defaultBass,
-                                    "beatsPerBass": 1,
+                                    "beatsPerBass": float(data.get("beatsPerBass", 1)),
                                     "custom": True,
                                 }
                                 SONGS.append(newSong)
@@ -755,6 +755,7 @@ async def main():
                                     "notes": newSong["notes"],
                                     "freqs": data.get("freqs", defaultFreqs),
                                     "instrument": data.get("instrument", "piano"),
+                                    "beatsPerBass": newSong["beatsPerBass"],
                                 })
                                 setSetting("customSongs", json.dumps(savedSongs))
                                 selectedSong = len(SONGS) - 1
@@ -776,6 +777,10 @@ async def main():
                         playStart = 0
                         editorBpm = 120
                         editorMidis = [60, 62, 64, 65, 67, 69, 71, 72]
+                        bassRates = [0.5, 1.0, 2.0, 4.0]
+                        bassRateIdx = 1
+                        snapDiv = 2
+                        showHelp = False
                         # editor Notes format: (beat, lane, 0)
                         instruments = ["piano", "guitar", "chiptune", "flute", "organ"]
                         instIdx = 0
@@ -788,16 +793,22 @@ async def main():
                             for b in range(int(scrollBeat), int(scrollBeat) + visibleBeats):
                                 bx = leftMargin + (b - scrollBeat) * beatWidth
                                 if (b // 4) % 2 == 1:
-                                    
                                     pygame.draw.rect(screen, (25, 28, 36), (bx, topMargin, beatWidth, gridBottom - topMargin))
+                                if snapDiv == 4:
+                                    pygame.draw.line(screen, (32, 35, 45), (bx + beatWidth // 4, topMargin), (bx + beatWidth // 4, gridBottom), 1)
+                                    pygame.draw.line(screen, (32, 35, 45), (bx + (beatWidth * 3) // 4, topMargin), (bx + (beatWidth * 3) // 4, gridBottom), 1)
+
                                 pygame.draw.line(screen, (60, 65, 80), (bx, topMargin), (bx, gridBottom), 2)
                                 pygame.draw.line(screen, (32, 35, 45), (bx + beatWidth // 2, topMargin), (bx + beatWidth // 2, gridBottom), 1)
 
 
 
-                            eTitle = font.render(f"Song Editor - {instruments[instIdx]}", True, (255, 120, 220))
+
+
+                                
+                            eTitle = font.render(f"Song Editor - {instruments[instIdx].upper()} | Bass: {bassRates[bassRateIdx]} | Snap: 1/{snapDiv}", True, (255, 120, 220))
                             eSub = hudFont.render(
-                                "ENTER: Save | Left and Right: Move | B: Set BPM | Space: Play | ESC: Exit", True, (200, 200, 200)
+                                "H: Controls & Help | Space: Play  | Enter: Save | ESC: Exit", True, (200, 200, 200)
                             )
                             screen.blit(
                                 eTitle,
@@ -849,8 +860,27 @@ async def main():
                                             pygame.draw.rect(screen, LANE_CONFIG[lane]["color"], (tailStart, ny + rowHeight // 4, tailEnd - tailStart, (rowHeight // 2)), 2)
 
                                     if nx >= leftMargin:
-                                        pygame.draw.rect(screen, LANE_CONFIG[lane]["color"], (nx + 2, ny + 2, (beatWidth // 2) - 2, rowHeight - 2))
+                                        pygame.draw.rect(screen, LANE_CONFIG[lane]["color"], (nx + 2, ny + 2, (beatWidth // snapDiv) - 2, rowHeight - 2))
+                            if showHelp:
+                                boxW, boxH = 760, 420
+                                bx, by =(SCREEN_WIDTH - boxW) // 2, (SCREEN_HEIGHT - boxH) // 2
+                                pygame.draw.rect(screen, (20, 2, 30), (bx, by, boxW, boxH))
+                                pygame.draw.rect(screen, (255, 120, 220), (bx, by, boxW, boxH), 3)
 
+                                helpLines = [
+                                    "Click Grid: Add / Delete Note",
+                                    "Click + Drag: Stretch Hold Note",
+                                    "Hover Sidebar + Scroll / W / S: Tune Pitch",
+                                    "TAB: Switch Instrument | M: Bass Rate",
+                                    "G: Toggle 1/2 & 1/4 Grid Snap",
+                                    "Left / Right: Scroll (Hold Shift for Fast)",
+                                    "B: Set BPM | SPACE: Play | ENTER: Save",
+                                ]
+                                for i, line in enumerate(helpLines):
+                                    hSurf = hudFont.render(line, True, (240, 240, 240))
+                                    screen.blit(hSurf, (bx + 30, by + 30 + i * 50))
+
+                                
                             pygame.display.flip()
                             for eevent in pygame.event.get():
                                 if eevent.type == pygame.QUIT:
@@ -906,6 +936,12 @@ async def main():
                                     elif eevent.key == pygame.K_LEFT:
                                         step = 5.0 if (eevent.mod & pygame.KMOD_SHIFT) else 0.5
                                         scrollBeat = max(0.0, scrollBeat - step)
+                                    elif eevent.key == pygame.K_m:
+                                        bassRateIdx = (bassRateIdx + 1) % len(bassRates)
+                                    elif eevent.key == pygame.K_g:
+                                        snapDiv = 4 if snapDiv == 2 else 2
+                                    elif eevent.key == pygame.K_h:
+                                        showHelp = not showHelp
                                     elif eevent.key == pygame.K_RETURN:
                                         if editorNotes:
                                             notes = sorted(editorNotes)
@@ -962,7 +998,7 @@ async def main():
                                                                     "holdSounds": soundLong,
                                                                     "instrument": instruments[instIdx],
                                                                     "bassNotes": defaultBass,
-                                                                    "beatsPerBass": 1,
+                                                                    "beatsPerBass": bassRates[bassRateIdx],
                                                                     "custom": True,
                                                                 })
                                                                 selectedSong = len(SONGS) - 1
@@ -972,6 +1008,7 @@ async def main():
                                                                     "notes": notes,
                                                                     "instrument": instruments[instIdx],
                                                                     "freqs": [midiToFreq(m) for m in editorMidis],
+                                                                    "beatsPerBass": bassRates[bassRateIdx],
                                                                 })
                                                                 setSetting("customSongs", json.dumps(savedSongs))
                                                                 window.navigator.clipboard.writeText(json.dumps(savedSongs[-1]))
@@ -1019,12 +1056,12 @@ async def main():
                                             
 
                                 
-                                if eevent.type == pygame.MOUSEBUTTONDOWN and eevent.button == 1:
+                                if eevent.type == pygame.MOUSEBUTTONDOWN and eevent.button == 1 and not showHelp:
                                     mx, my = eevent.pos
                                     if leftMargin <= mx and topMargin <= my < topMargin + NUM_LANES * rowHeight:
                                         clickedRow = (my - topMargin) // rowHeight
                                         lane = (NUM_LANES - 1) - clickedRow
-                                        beat = int(((mx - leftMargin) / beatWidth + scrollBeat) * 2) / 2
+                                        beat = int(((mx - leftMargin) / beatWidth + scrollBeat) * snapDiv) / snapDiv
                                         existing = next((n for n in editorNotes if n[0] == beat and n[1] == lane), None)
                                         if existing:
                                             editorNotes.remove(existing)
@@ -1035,7 +1072,7 @@ async def main():
                                 elif eevent.type == pygame.MOUSEMOTION and draggingNote:
                                     mx, _ = eevent.pos
                                     startBeat, lane = draggingNote
-                                    currBeat = int(((mx - leftMargin) / beatWidth + scrollBeat) * 2) / 2
+                                    currBeat = int(((mx - leftMargin) / beatWidth + scrollBeat) * snapDiv) / snapDiv
                                     newHold = max(0.0, currBeat - startBeat)
                                     existing = next((n for n in editorNotes if n[0] == startBeat and n[1] == lane), None)
                                     if existing and existing[2] != newHold:
