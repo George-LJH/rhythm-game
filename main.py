@@ -24,6 +24,7 @@ async def main():
     laneChannels = [pygame.mixer.Channel(i) for i in range(8)]
     bassChannel = pygame.mixer.Channel(8)
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+
     pygame.display.set_caption("Rhythm Game")
 
     def generateNote(targetTime):
@@ -153,13 +154,15 @@ async def main():
     defaultShort = [createPianoNote(f) for f in defaultFreqs]
     defaultLong = [createPianoNote(f, sustain=True) for f in defaultFreqs]
     defaultBass = bassNotes[:]
-
     def makeSongSounds(freqs, instrument="piano"):
         return (
             [createPianoNote(f, instrument=instrument) for f in freqs],
             [createPianoNote(f, sustain=True, instrument=instrument) for f in freqs],
         )
 
+    INSTRUMENT_SOUNDS = {
+        inst: makeSongSounds(defaultFreqs, instrument=inst) for inst in ["piano", "chiptune", "guitar", "flute", "organ"]
+    }
 
 
     korobeinikiShort, korobeinikiLong = makeSongSounds(
@@ -762,13 +765,14 @@ async def main():
                         rowHeight = (gridBottom - topMargin) // NUM_LANES
                         beatWidth = 70
                         editorNotes = []
+                        draggingNote = None
                         isPlaying = False
                         playStart = 0
                         editorBpm = 120
                         # editor Notes format: (beat, lane, 0)
                         instruments = ["piano", "guitar", "chiptune", "flute", "organ"]
                         instIdx = 0
-                        soundShort, soundLong = makeSongSounds(defaultFreqs, instrument=instruments[instIdx])
+                        soundShort, soundLong = INSTRUMENT_SOUNDS[instruments[instIdx]]
                         while editing:
                             visibleBeats = int((SCREEN_WIDTH - leftMargin) / beatWidth) + 2
                             screen.fill((15, 15, 20))
@@ -801,13 +805,20 @@ async def main():
                                 currBeat = (pygame.time.get_ticks() - playStart) / (60000 / editorBpm)
                                 for beat, lane, hold in editorNotes:
                                     if prevBeat < beat <= currBeat:
-                                        laneChannels[lane].play(soundShort[lane])
+                                        if hold > 0:
+                                            laneChannels[lane].play(soundLong[lane], loops=-1)
+                                        else:
+                                            laneChannels[lane].play(soundShort[lane])
+                                    if hold > 0 and prevBeat < (beat + hold) <= currBeat:
+                                        laneChannels[lane].stop()
                                 prevBeat = currBeat
                                 px = leftMargin + (currBeat - scrollBeat) * beatWidth
                                 if px >= leftMargin:
                                     pygame.draw.line(screen, (255, 255, 255), (px, topMargin), (px, gridBottom), 4)
                                 if currBeat > lastBeat + 1.0:
                                     isPlaying = False
+                                    for ch in laneChannels:
+                                        ch.stop()
 
                             pygame.draw.rect(screen, (15, 15, 20), (0, topMargin, leftMargin, gridBottom - topMargin))
                             for row in range(NUM_LANES + 1):
@@ -820,8 +831,15 @@ async def main():
                             for beat, lane, hold in editorNotes:
                                 nx = leftMargin + (beat - scrollBeat) * beatWidth
                                 ny = topMargin + ((NUM_LANES - 1) - lane) * rowHeight
-                                if nx >= leftMargin:
-                                    pygame.draw.rect(screen, LANE_CONFIG[lane]["color"], (nx + 2, ny + 2, (beatWidth // 2) - 2, rowHeight - 2))
+                                if nx + (hold * beatWidth) >= leftMargin:
+                                    if hold > 0:
+                                        tailStart = max(leftMargin, nx + 2)
+                                        tailEnd = nx + 2 + int(hold * beatWidth)
+                                        if tailEnd > tailStart:
+                                            pygame.draw.rect(screen, LANE_CONFIG[lane]["color"], (tailStart, ny + rowHeight // 4, tailEnd - tailStart, (rowHeight // 2)), 2)
+
+                                    if nx >= leftMargin:
+                                        pygame.draw.rect(screen, LANE_CONFIG[lane]["color"], (nx + 2, ny + 2, (beatWidth // 2) - 2, rowHeight - 2))
 
                             pygame.display.flip()
                             for eevent in pygame.event.get():
@@ -867,9 +885,11 @@ async def main():
                                             await asyncio.sleep(1 / 60)
                                     elif eevent.key == pygame.K_TAB:
                                         instIdx = (instIdx + 1) % len(instruments)
-                                        soundShort, soundLong = makeSongSounds(defaultFreqs, instrument=instruments[instIdx])
+                                        soundShort, soundLong = INSTRUMENT_SOUNDS[instruments[instIdx]]
                                     elif eevent.key == pygame.K_ESCAPE:
                                         editing = False
+                                        for ch in laneChannels:
+                                            ch.stop()
                                     elif eevent.key == pygame.K_RIGHT:
                                         scrollBeat += 5.0 if (eevent.mod & pygame.KMOD_SHIFT) else 0.5
                                     elif eevent.key == pygame.K_LEFT:
@@ -968,7 +988,10 @@ async def main():
                                         if isPlaying:
                                             playStart = pygame.time.get_ticks()
                                             prevBeat = -1.0
-                                            lastBeat = max((b for b, l, h in editorNotes), default=0)
+                                            lastBeat = max((b + h for b, l, h in editorNotes), default=0)
+                                        else:
+                                            for ch in laneChannels:
+                                                ch.stop()
 
                                 
                                 if eevent.type == pygame.MOUSEBUTTONDOWN and eevent.button == 1:
@@ -977,11 +1000,25 @@ async def main():
                                         clickedRow = (my - topMargin) // rowHeight
                                         lane = (NUM_LANES - 1) - clickedRow
                                         beat = int(((mx - leftMargin) / beatWidth + scrollBeat) * 2) / 2
-                                        if (beat, lane, 0) in editorNotes:
-                                            editorNotes.remove((beat, lane, 0))
+                                        existing = next((n for n in editorNotes if n[0] == beat and n[1] == lane), None)
+                                        if existing:
+                                            editorNotes.remove(existing)
                                         else:
-                                            editorNotes.append((beat, lane, 0))
+                                            editorNotes.append((beat, lane, 0.0))
                                             laneChannels[lane].play(soundShort[lane])
+                                            draggingNote = (beat, lane)
+                                elif eevent.type == pygame.MOUSEMOTION and draggingNote:
+                                    mx, _ = eevent.pos
+                                    startBeat, lane = draggingNote
+                                    currBeat = int(((mx - leftMargin) / beatWidth + scrollBeat) * 2) / 2
+                                    newHold = max(0.0, currBeat - startBeat)
+                                    existing = next((n for n in editorNotes if n[0] == startBeat and n[1] == lane), None)
+                                    if existing and existing[2] != newHold:
+                                        editorNotes.remove(existing)
+                                        editorNotes.append((startBeat, lane, newHold))
+                                elif eevent.type == pygame.MOUSEBUTTONUP and eevent.button == 1:
+                                    draggingNote = None
+
                                         
                             await asyncio.sleep(1 / 60)
                     else:
