@@ -657,21 +657,10 @@ async def main():
         while waiting:
             screen.fill((0, 0, 0))
             title = font.render("Rhythm Game", True, (255, 255, 255))
-            screen.blit(
-                title,
-                (
-                    SCREEN_WIDTH // 2 - title.get_width() // 2,
-                    SCREEN_HEIGHT // 2 - title.get_height() // 2,
-                ),
-            )
+            screen.blit(title, (SCREEN_WIDTH // 2 - title.get_width() // 2, 80))
             startText = hudFont.render("Press Enter to Start", True, (255, 255, 255))
-            screen.blit(
-                startText,
-                (
-                    SCREEN_WIDTH // 2 - startText.get_width() // 2,
-                    SCREEN_HEIGHT // 2 + title.get_height() // 2 + 10,
-                ),
-            )
+            screen.blit(startText, (SCREEN_WIDTH // 2 - startText.get_width() // 2, 140))
+
 
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
@@ -869,6 +858,228 @@ async def main():
                                 hitSound.play()
                             except Exception as e:
                                 window.alert(f"Failed to import song: {e}")
+                    elif selectedSetting == 8:
+                        editing = True
+                        scrollBeat = 0.0
+                        leftMargin = 70
+                        topMargin = 60
+                        bottomBar = 90
+                        gridBottom = SCREEN_HEIGHT - bottomBar
+                        rowHeight = (gridBottom - topMargin) // NUM_LANES
+                        beatWidth = 70
+                        editorNotes = []
+                        isPlaying = False
+                        playStart = 0
+                        editorBpm = 120
+                        # editor Notes format: (beat, lane, 0)
+                        while editing:
+                            visibleBeats = int((SCREEN_WIDTH - leftMargin) / beatWidth) + 2
+                            screen.fill((15, 15, 20))
+                            for b in range(int(scrollBeat), int(scrollBeat) + visibleBeats):
+                                bx = leftMargin + (b - scrollBeat) * beatWidth
+                                if (b // 4) % 2 == 1:
+                                    
+                                    pygame.draw.rect(screen, (25, 28, 36), (bx, topMargin, beatWidth, gridBottom - topMargin))
+                                pygame.draw.line(screen, (60, 65, 80), (bx, topMargin), (bx, gridBottom), 2)
+                                pygame.draw.line(screen, (32, 35, 45), (bx + beatWidth // 2, topMargin), (bx + beatWidth // 2, gridBottom), 1)
+
+
+                            eTitle = font.render("Song Editor", True, (255, 120, 220))
+                            eSub = hudFont.render(
+                                "ENTER: Save | Left and Right: Move | B: Set BPM | Space: Play | ESC: Exit", True, (200, 200, 200)
+                            )
+                            screen.blit(
+                                eTitle,
+                                (
+                                    SCREEN_WIDTH // 2 - eTitle.get_width() // 2,
+                                    topMargin - eTitle.get_height(),
+                                ),
+                            )
+                            screen.blit(
+                                eSub,
+                                (20,gridBottom + 30),
+                            )
+                            if isPlaying:
+                                currBeat = (pygame.time.get_ticks() - playStart) / (60000 / editorBpm)
+                                for beat, lane, hold in editorNotes:
+                                    if prevBeat < beat <= currBeat:
+                                        laneChannels[lane].play(defaultShort[lane])
+                                prevBeat = currBeat
+                                px = leftMargin + (currBeat - scrollBeat) * beatWidth
+                                if px >= leftMargin:
+                                    pygame.draw.line(screen, (255, 255, 255), (px, topMargin), (px, gridBottom), 4)
+                                if currBeat > lastBeat + 1.0:
+                                    isPlaying = False
+
+                            pygame.draw.rect(screen, (15, 15, 20), (0, topMargin, leftMargin, gridBottom - topMargin))
+                            for row in range(NUM_LANES + 1):
+                                ry = topMargin + row * rowHeight
+                                pygame.draw.line(screen, (45, 50, 65), (leftMargin, ry), (SCREEN_WIDTH, ry), 2)
+                                if row < NUM_LANES:
+                                    landIdx = (NUM_LANES - 1) - row
+                                    lbl = hudFont.render(LANE_CONFIG[landIdx]["label"], True, LANE_CONFIG[landIdx]["color"])
+                                    screen.blit(lbl, (leftMargin // 2 - lbl.get_width() // 2, ry + rowHeight // 2 - lbl.get_height() // 2))
+                            for beat, lane, hold in editorNotes:
+                                nx = leftMargin + (beat - scrollBeat) * beatWidth
+                                ny = topMargin + ((NUM_LANES - 1) - lane) * rowHeight
+                                if nx >= leftMargin:
+                                    pygame.draw.rect(screen, LANE_CONFIG[lane]["color"], (nx + 2, ny + 2, (beatWidth // 2) - 2, rowHeight - 2))
+
+                            pygame.display.flip()
+                            for eevent in pygame.event.get():
+                                if eevent.type == pygame.QUIT:
+                                    pygame.quit()
+                                    sys.exit()
+                                if eevent.type == pygame.KEYDOWN:
+                                    if eevent.key == pygame.K_b:
+                                        bpmText = str(editorBpm)
+                                        settingBpm = True
+                                        while settingBpm:
+                                            screen.fill((0, 0, 0))
+                                            nTitle = font.render(
+                                                "Set BPM:", True, (255, 255, 255)
+                                            )
+                                            nInput = hudFont.render(
+                                                f"{bpmText}_",
+                                                True,
+                                                (0, 255, 200)
+                                            )
+                                            screen.blit(nTitle, (SCREEN_WIDTH // 2 - nTitle.get_width() // 2, SCREEN_HEIGHT // 2 - 50))
+                                            screen.blit(nInput, (SCREEN_WIDTH // 2 - nInput.get_width() // 2, SCREEN_HEIGHT // 2 + 20))
+                                            pygame.display.flip()
+                                            for bevent in pygame.event.get():
+                                                if bevent.type == pygame.QUIT:
+                                                    pygame.quit()
+                                                    sys.exit()
+                                                if bevent.type == pygame.KEYDOWN:
+                                                    if bevent.key == pygame.K_ESCAPE:
+                                                        settingBpm = False
+                                                    elif bevent.key == pygame.K_RETURN:
+                                                        try:
+                                                            editorBpm = max(30, min(300, int(bpmText)))
+                                                            settingBpm = False
+                                                        except ValueError:
+                                                            bpmText = str(editorBpm)
+                                                    elif bevent.key == pygame.K_BACKSPACE:
+                                                        bpmText = bpmText[:-1]
+                                                    else:
+                                                        char = bevent.unicode
+                                                        if char.isdigit():
+                                                            bpmText += char
+                                            await asyncio.sleep(1 / 60)
+                                    elif eevent.key == pygame.K_ESCAPE:
+                                        editing = False
+                                    elif eevent.key == pygame.K_RIGHT:
+                                        scrollBeat += 5.0 if (eevent.mod & pygame.KMOD_SHIFT) else 0.5
+                                    elif eevent.key == pygame.K_LEFT:
+                                        step = 5.0 if (eevent.mod & pygame.KMOD_SHIFT) else 0.5
+                                        scrollBeat = max(0.0, scrollBeat - step)
+                                    elif eevent.key == pygame.K_RETURN:
+                                        if editorNotes:
+                                            notes = sorted(editorNotes)
+                                            step = "bpm"
+                                            bpmText = str(editorBpm)
+                                            naming = True
+                                            title = ""
+                                            while naming:
+                                                screen.fill((0, 0, 0))
+                                                if step == "bpm":
+                                                    nTitle = font.render(
+                                                        "Set BPM:", True, (255, 255, 255)
+                                                    )
+                                                    nInput = hudFont.render(
+                                                        f"{bpmText}_",
+                                                        True,
+                                                        (0, 255, 200)
+                                                    )
+                                                    screen.blit(nTitle, (SCREEN_WIDTH // 2 - nTitle.get_width() // 2, SCREEN_HEIGHT // 2 - 50))
+                                                    screen.blit(nInput, (SCREEN_WIDTH // 2 - nInput.get_width() // 2, SCREEN_HEIGHT // 2 + 20))
+                                                elif step == "title":
+                                                    nTitle = font.render(
+                                                        "Name Your Song:", True, (255, 255, 255)
+                                                    )
+                                                    nInput = hudFont.render(
+                                                        f"{title}_",
+                                                        True,
+                                                        (0, 255, 200)
+                                                    )
+                                                    screen.blit(nTitle, (SCREEN_WIDTH // 2 - nTitle.get_width() // 2, SCREEN_HEIGHT // 2 - 50))
+                                                    screen.blit(nInput, (SCREEN_WIDTH // 2 - nInput.get_width() // 2, SCREEN_HEIGHT // 2 + 20))
+                                                pygame.display.flip()
+                                                for nevent in pygame.event.get():
+                                                    if nevent.type == pygame.QUIT:
+                                                        pygame.quit()
+                                                        sys.exit()
+                                                    if nevent.type == pygame.KEYDOWN:
+                                                        if nevent.key == pygame.K_ESCAPE:
+                                                            naming = False
+                                                        elif nevent.key == pygame.K_RETURN:
+                                                            if step == "bpm":
+                                                                try:
+                                                                    editorBpm = max(30, min(300, int(bpmText)))
+                                                                    step = "title"
+                                                                except ValueError:
+                                                                    bpmText = str(editorBpm)
+                                                            elif step == "title":
+                                                                naming = False
+                                                                SONGS.append({
+                                                                    "title": title or f"Custom Song {len(SONGS) + 1}",
+                                                                    "bpm": editorBpm,
+                                                                    "notes": notes,
+                                                                    "laneSounds": defaultShort,
+                                                                    "holdSounds": defaultLong,
+                                                                    "bassNotes": defaultBass,
+                                                                    "beatsPerBass": 1,
+                                                                    "custom": True,
+                                                                })
+                                                                selectedSong = len(SONGS) - 1
+                                                                savedSongs.append({
+                                                                    "title": title or f"Custom Song {len(SONGS)}",
+                                                                    "bpm": editorBpm,
+                                                                    "notes": notes,
+                                                                })
+                                                                setSetting("customSongs", json.dumps(savedSongs))
+                                                                editing = False
+                                                        elif step == "bpm":
+                                                            if nevent.key == pygame.K_BACKSPACE:
+                                                                bpmText = bpmText[:-1]
+                                                            else:
+                                                                char = nevent.unicode
+                                                                if char.isdigit():
+                                                                    bpmText += char
+                                                        elif step == "title":
+                                                            if nevent.key == pygame.K_BACKSPACE:
+                                                                title = title[:-1]
+                                                            else:
+                                                                char = nevent.unicode
+                                                                if char.isprintable():
+                                                                    title += char
+                                                await asyncio.sleep(1 / 60)
+
+
+
+
+                                    elif eevent.key == pygame.K_SPACE:
+                                        isPlaying = not isPlaying
+                                        if isPlaying:
+                                            playStart = pygame.time.get_ticks()
+                                            prevBeat = -1.0
+                                            lastBeat = max((b for b, l, h in editorNotes), default=0)
+
+                                
+                                if eevent.type == pygame.MOUSEBUTTONDOWN and eevent.button == 1:
+                                    mx, my = eevent.pos
+                                    if leftMargin <= mx and topMargin <= my < topMargin + NUM_LANES * rowHeight:
+                                        clickedRow = (my - topMargin) // rowHeight
+                                        lane = (NUM_LANES - 1) - clickedRow
+                                        beat = int(((mx - leftMargin) / beatWidth + scrollBeat) * 2) / 2
+                                        if (beat, lane, 0) in editorNotes:
+                                            editorNotes.remove((beat, lane, 0))
+                                        else:
+                                            editorNotes.append((beat, lane, 0))
+                                            laneChannels[lane].play(defaultShort[lane])
+                                        
+                            await asyncio.sleep(1 / 60)
                     else:
                         waiting = False
                         break
@@ -898,9 +1109,9 @@ async def main():
                         songRate = round(min(2.0, songRate + 0.05), 2)
 
                     elif event.key == pygame.K_UP:
-                        selectedSetting = (selectedSetting - 1) % 8
+                        selectedSetting = (selectedSetting - 1) % 9
                     elif event.key == pygame.K_DOWN:
-                        selectedSetting = (selectedSetting + 1) % 8
+                        selectedSetting = (selectedSetting + 1) % 9
                     elif event.key in (pygame.K_DELETE, pygame.K_BACKSPACE):
                         if SONGS[selectedSong].get("custom"):
                             numBuiltIn = len(SONGS) - len(savedSongs)
@@ -926,9 +1137,11 @@ async def main():
                 ("Auto-Calibrate Offset (Press Enter)", (0, 255, 200)),
                 ("Record Custom Songs (Press Enter)", (255, 200, 80)),
                 ("Import Song (Press Enter)", (120, 200, 255)),
+                ("Song Editor (Press Enter)", (255, 120, 220)),
             ]
 
-            baseY = SCREEN_HEIGHT // 2 + title.get_height() // 2 + startText.get_height() + 10
+            # baseY = SCREEN_HEIGHT // 2 + title.get_height() // 2 + startText.get_height() + 10
+            baseY = 200
             for idx, (label, color) in enumerate(menuItems):
                 prefix = "> " if selectedSetting == idx else ""
                 
