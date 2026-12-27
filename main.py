@@ -1012,6 +1012,7 @@ async def main():
                                                                 })
                                                                 setSetting("customSongs", json.dumps(savedSongs))
                                                                 window.navigator.clipboard.writeText(json.dumps(savedSongs[-1]))
+                                                                js.alert("Song saved and copied to clipboard!")
                                                                 editing = False
                                                         elif step == "bpm":
                                                             if nevent.key == pygame.K_BACKSPACE:
