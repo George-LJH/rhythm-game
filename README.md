@@ -34,11 +34,12 @@ This is a 8 key vertical rhythm game built with Pyscript, and Pygame.
   * **ENTER:** Save Songs(Sets BPM + Title, Copy To Clipboard and Save to Game)
   * **ESC:** Exit Song Editor Without Saving
 
+## Files
+* **`index.html`**: The actual html file of the game
+* **`main.py`**: The code of the game
+* **`main.toml`**: Where the configs of the game is stored
+* **`index_.html`:** One file version of index.html
 ## Images
 <img width="1150" height="647" alt="Screenshot 2026-12-27 9 08 55 PM" src="https://github.com/user-attachments/assets/0c81412b-e277-4efa-a58e-4341399e2ca0" />
 
 https://github.com/user-attachments/assets/6499cd8a-7c2f-4de1-be4a-bf8760ad1a75
-
-
-
-
